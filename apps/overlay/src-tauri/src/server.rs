@@ -1,0 +1,199 @@
+use crate::store::SessionStore;
+use agentbell_protocol::{
+    AgentEvent, HealthResponse, SessionSnapshot, DEFAULT_HOST, MAX_BODY_BYTES,
+};
+use std::io::Read;
+use std::sync::Arc;
+use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
+
+pub type OnChangeCallback = Arc<dyn Fn(Vec<SessionSnapshot>) + Send + Sync>;
+
+pub fn spawn_http_server(
+    port: u16,
+    store: SessionStore,
+    on_change: OnChangeCallback,
+) -> Result<(), String> {
+    let bind_addr = format!("{DEFAULT_HOST}:{port}");
+    let server = Server::http(&bind_addr)
+        .map_err(|e| format!("failed to bind local server on {bind_addr}: {e}"))?;
+
+    std::thread::Builder::new()
+        .name("agentbell-http".to_string())
+        .spawn(move || {
+            for request in server.incoming_requests() {
+                handle_request(request, &store, &on_change);
+            }
+        })
+        .map_err(|e| format!("failed to spawn http server thread: {e}"))?;
+
+    Ok(())
+}
+
+fn handle_request(mut request: Request, store: &SessionStore, on_change: &OnChangeCallback) {
+    let method = request.method().clone();
+    let url_path = request.url().split('?').next().unwrap_or("/").to_string();
+
+    match (method, url_path.as_str()) {
+        (Method::Get, "/v1/health") => {
+            let body = HealthResponse {
+                status: "ok".into(),
+                version: env!("CARGO_PKG_VERSION").into(),
+                active_sessions: store.len(),
+            };
+            respond_json(request, 200, &body);
+        }
+        (Method::Get, "/v1/sessions") => {
+            let sessions = store.list();
+            respond_json(request, 200, &sessions);
+        }
+        (Method::Post, "/v1/events") => {
+            if let Some(len) = request.body_length() {
+                if len > MAX_BODY_BYTES {
+                    respond_error(request, 413, "payload exceeds 8192 byte limit");
+                    return;
+                }
+            }
+
+            let mut buf = Vec::new();
+            let mut limited = request.as_reader().take((MAX_BODY_BYTES + 1) as u64);
+            if let Err(err) = limited.read_to_end(&mut buf) {
+                respond_error(request, 400, &format!("failed to read body: {err}"));
+                return;
+            }
+            if buf.len() > MAX_BODY_BYTES {
+                respond_error(request, 413, "payload exceeds 8192 byte limit");
+                return;
+            }
+
+            let event: AgentEvent = match serde_json::from_slice(&buf) {
+                Ok(ev) => ev,
+                Err(err) => {
+                    respond_error(request, 400, &format!("invalid JSON: {err}"));
+                    return;
+                }
+            };
+
+            let normalized = match event.normalized() {
+                Ok(ev) => ev,
+                Err(err) => {
+                    respond_error(request, 400, &err.to_string());
+                    return;
+                }
+            };
+
+            let snapshot = store.upsert(normalized);
+            on_change(store.list());
+            respond_json(request, 200, &snapshot);
+        }
+        (Method::Delete, path) if path.starts_with("/v1/sessions/") => {
+            let raw_id = &path["/v1/sessions/".len()..];
+            let session_id = percent_decode(raw_id);
+            if session_id.is_empty() {
+                respond_error(request, 400, "missing session_id");
+                return;
+            }
+            if store.dismiss(&session_id) {
+                on_change(store.list());
+                respond_json(request, 200, &serde_json::json!({ "dismissed": true }));
+            } else {
+                respond_error(request, 404, "session not found");
+            }
+        }
+        _ => respond_error(request, 404, "not found"),
+    }
+}
+
+fn respond_json<T: serde::Serialize>(request: Request, status: u16, payload: &T) {
+    let body = serde_json::to_string(payload).unwrap_or_else(|_| "{}".to_string());
+    let mut response = Response::from_string(body).with_status_code(StatusCode(status));
+    if let Ok(header) = Header::from_bytes("Content-Type", "application/json") {
+        response.add_header(header);
+    }
+    let _ = request.respond(response);
+}
+
+fn respond_error(request: Request, status: u16, message: &str) {
+    respond_json(request, status, &serde_json::json!({ "error": message }));
+}
+
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(hi), Some(lo)) = (from_hex(bytes[i + 1]), from_hex(bytes[i + 2])) {
+                out.push((hi << 4) | lo);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn from_hex(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+
+    fn free_port() -> u16 {
+        TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port()
+    }
+
+    fn raw_http(port: u16, req: &str) -> String {
+        let mut stream = TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
+        stream.write_all(req.as_bytes()).unwrap();
+        let mut resp = String::new();
+        stream.read_to_string(&mut resp).unwrap();
+        resp
+    }
+
+    #[test]
+    fn handles_event_lifecycle_and_validation() {
+        let port = free_port();
+        let store = SessionStore::new();
+        let on_change: OnChangeCallback = Arc::new(|_| {});
+        spawn_http_server(port, store.clone(), on_change).unwrap();
+
+        let body = r#"{"session_id":"t1","agent":"antigravity","state":"done","label":"demo"}"#;
+        let post_req = format!(
+            "POST /v1/events HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let resp = raw_http(port, &post_req);
+        assert!(resp.starts_with("HTTP/1.1 200"), "unexpected resp: {resp}");
+        assert_eq!(store.len(), 1);
+
+        let bad_body = r#"{"session_id":"  ","agent":"antigravity","state":"done"}"#;
+        let bad_req = format!(
+            "POST /v1/events HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{bad_body}",
+            bad_body.len()
+        );
+        let bad_resp = raw_http(port, &bad_req);
+        assert!(bad_resp.starts_with("HTTP/1.1 400"));
+
+        let del_req = format!(
+            "DELETE /v1/sessions/t1 HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
+        );
+        let del_resp = raw_http(port, &del_req);
+        assert!(del_resp.starts_with("HTTP/1.1 200"));
+        assert_eq!(store.len(), 0);
+    }
+}

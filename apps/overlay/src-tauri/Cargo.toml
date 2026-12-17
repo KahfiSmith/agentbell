@@ -1,0 +1,21 @@
+[package]
+name = "agentbell-overlay"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+name = "agentbell_overlay_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+agentbell-protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tiny_http.workspace = true
+tauri = { version = "2", features = ["macos-private-api"] }

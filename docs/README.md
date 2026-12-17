@@ -1,0 +1,28 @@
+# Documentation
+
+Lean, spec-driven documentation for `agentbell` (Rust CLI + Tauri v2 animated floating overlay).
+
+## Reference Docs (Source of Truth)
+
+- [Architecture](architecture.md) — System design, workspace boundaries, dependency direction, Linux Wayland/XWayland behavior.
+- [ADRs](adr/README.md) — Architecture decision records.
+- [Local Protocol](protocol.md) — Localhost HTTP API contract, event schema, states, and validation rules.
+- [CLI Adapters](adapters.md) — Integrating Antigravity CLI, Claude Code, Gemini CLI, Codex, OpenCode, and `agentbell wrap`.
+- [Security](security.md) — Threat model, loopback-only rules, input bounds, privacy, and hook safety.
+- [Conventions](conventions.md) — Rust & TypeScript standards, testing, and verification commands.
+
+## Spec-Driven Development (`docs/specs/`)
+
+Every non-trivial feature, protocol change, or CLI adapter follows the 6-stage SDD workflow inside `docs/specs/<feature-slug>/` (copied from `docs/specs/_template/`):
+
+1. `01-spec.md` — Problem, scope, acceptance criteria, protocol/UI impact, security requirements.
+2. `02-clarify.md` — Ambiguities, edge cases, OS/compositor assumptions, and resolved decisions.
+3. `03-plan.md` — Technical design, touched files, security mitigations, verification plan.
+4. `04-tasks.md` — Ordered atomic implementation checklist.
+5. **Code** — Implementation in `crates/` and `apps/overlay/` matching the plan.
+6. `05-evidence.md` — Verification outputs (`bun run verify:all`), test evidence, and security sign-off.
+
+Trivial changes (typos, single-file non-security bug fixes) may fast-track directly to **Code + Evidence** in the handoff summary.
+
+### Implemented Specs
+- [Core MVP (Protocol, CLI, Animated Overlay)](specs/core-mvp/01-spec.md) — **Verified (Linux MVP)** (Loopback event API, `agentbell` CLI, Tauri v2 floating bell overlay for Linux-first cross-platform use).

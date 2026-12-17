@@ -1,0 +1,26 @@
+# Security & Privacy
+
+`agentbell` runs continuously on a developer's workstation alongside sensitive terminal sessions. Security and privacy are first-class requirements.
+
+## Threat Model & Controls
+
+1. **Loopback-Only Networking**
+   - The local HTTP server MUST bind strictly to `127.0.0.1` (`SocketAddr::from(([127, 0, 0, 1], port))`).
+   - Never bind to `0.0.0.0` or expose the daemon on LAN interfaces.
+
+2. **Strict Input Validation & Bounds**
+   - All `POST /v1/events` payloads are capped at 8 KB and validated through `crates/protocol::AgentEvent::validate()`.
+   - Reject malformed JSON (`400 Bad Request`), oversized payloads (`413 Payload Too Large`), and unknown routes (`404 Not Found`).
+   - Session store caps maximum retained sessions (default `32`) to prevent unbounded memory growth.
+
+3. **Zero Prompt / Secret Capture**
+   - Never read, store, or transmit prompt text, model responses, shell history, or environment variables.
+   - Only short metadata (`session_id`, `agent`, `state`, optional `label` / short status `message`) is accepted.
+
+4. **Safe Dotfile & Hook Handling**
+   - `agentbell hook-snippet` is read-only and prints configuration for the user to inspect.
+   - Any future `agentbell setup` auto-installer MUST ask for explicit confirmation and write a timestamped backup before modifying external CLI configs.
+
+5. **Offline & Zero Telemetry**
+   - `agentbell` makes zero outbound network requests.
+   - Web Audio chimes are synthesized locally with no remote asset fetches.

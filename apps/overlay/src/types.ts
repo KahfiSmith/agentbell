@@ -1,10 +1,18 @@
 export type AgentState = "running" | "needs_input" | "done" | "error";
 
-export type OverlayMode = "smart" | "always_on" | "notify_only";
-
 export type VisualState = AgentState | "idle";
 
 export type BuiltinTheme = "bell_buddy" | "mochi_cat";
+
+export type OverlayPosition = "top_center" | "top_right" | "bottom_right";
+
+export interface AppSettings {
+  auto_hide_secs: number;
+  show_running: boolean;
+  position: OverlayPosition;
+  muted: boolean;
+  theme: BuiltinTheme;
+}
 
 export interface SessionSnapshot {
   session_id: string;

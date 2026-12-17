@@ -15,14 +15,15 @@
       {
         "label": "overlay",
         "title": "AgentBell",
-        "width": 360,
-        "height": 260,
+        "width": 380,
+        "height": 84,
         "resizable": false,
         "decorations": false,
-        "transparent": true,
+        "transparent": false,
         "alwaysOnTop": true,
         "skipTaskbar": true,
         "shadow": false,
+        "focus": false,
         "visible": true
       }
     ],

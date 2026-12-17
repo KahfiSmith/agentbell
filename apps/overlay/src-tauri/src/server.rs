@@ -7,11 +7,13 @@ use std::sync::Arc;
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
 pub type OnChangeCallback = Arc<dyn Fn(Vec<SessionSnapshot>) + Send + Sync>;
+pub type OnShowCallback = Arc<dyn Fn() + Send + Sync>;
 
 pub fn spawn_http_server(
     port: u16,
     store: SessionStore,
     on_change: OnChangeCallback,
+    on_show: OnShowCallback,
 ) -> Result<(), String> {
     let bind_addr = format!("{DEFAULT_HOST}:{port}");
     let server = Server::http(&bind_addr)
@@ -21,7 +23,7 @@ pub fn spawn_http_server(
         .name("agentbell-http".to_string())
         .spawn(move || {
             for request in server.incoming_requests() {
-                handle_request(request, &store, &on_change);
+                handle_request(request, &store, &on_change, &on_show);
             }
         })
         .map_err(|e| format!("failed to spawn http server thread: {e}"))?;
@@ -29,7 +31,12 @@ pub fn spawn_http_server(
     Ok(())
 }
 
-fn handle_request(mut request: Request, store: &SessionStore, on_change: &OnChangeCallback) {
+fn handle_request(
+    mut request: Request,
+    store: &SessionStore,
+    on_change: &OnChangeCallback,
+    on_show: &OnShowCallback,
+) {
     let method = request.method().clone();
     let url_path = request.url().split('?').next().unwrap_or("/").to_string();
 
@@ -41,6 +48,10 @@ fn handle_request(mut request: Request, store: &SessionStore, on_change: &OnChan
                 active_sessions: store.len(),
             };
             respond_json(request, 200, &body);
+        }
+        (Method::Post, "/v1/show") => {
+            on_show();
+            respond_json(request, 200, &serde_json::json!({ "shown": true }));
         }
         (Method::Get, "/v1/sessions") => {
             let sessions = store.list();
@@ -170,7 +181,19 @@ mod tests {
         let port = free_port();
         let store = SessionStore::new();
         let on_change: OnChangeCallback = Arc::new(|_| {});
-        spawn_http_server(port, store.clone(), on_change).unwrap();
+        let shown = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let shown_flag = shown.clone();
+        let on_show: OnShowCallback = Arc::new(move || {
+            shown_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+        spawn_http_server(port, store.clone(), on_change, on_show).unwrap();
+
+        let show_req = format!(
+            "POST /v1/show HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        );
+        let show_resp = raw_http(port, &show_req);
+        assert!(show_resp.starts_with("HTTP/1.1 200"));
+        assert!(shown.load(std::sync::atomic::Ordering::SeqCst));
 
         let body = r#"{"session_id":"t1","agent":"antigravity","state":"done","label":"demo"}"#;
         let post_req = format!(

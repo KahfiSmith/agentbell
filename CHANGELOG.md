@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- One-command `agentbell setup` (auto-detect, safe JSON merge with `.agentbell.bak` backup, `--dry-run`, and `--uninstall`) for Antigravity CLI and Claude Code.
+- Dynamic Island-style Smart Overlay Modes (`smart`, `always_on`, `notify_only`) with native window show/hide, dynamic compact/expanded sizing, `POST /v1/show`, and `agentbell show` CLI command.
 - Initial Rust Cargo workspace (`crates/protocol`, `crates/cli`, `apps/overlay/src-tauri`).
 - Localhost-only HTTP event protocol (`POST /v1/events`, `GET /v1/sessions`, `DELETE /v1/sessions/:id`, `GET /v1/health`).
 - `agentbell` CLI with `emit`, `status`, `dismiss`, `wrap`, and `hook-snippet` subcommands.

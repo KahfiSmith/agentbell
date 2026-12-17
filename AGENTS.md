@@ -36,6 +36,10 @@ For any non-trivial feature, protocol change, CLI adapter, or overlay behavior c
 - Never silently mutate a user's external CLI config files without explicit user action and backup.
 - No telemetry or outbound network requests.
 
+## Branching & Git Workflow
+- Default branch is `master`.
+- Do not develop new features or fixes directly on `master`; create a dedicated branch per task (e.g. `feat/<slug>`, `fix/<slug>`, `docs/<slug>`, `chore/<slug>`), verify it, then merge into `master`.
+
 ## Verification Gate
 Run before handoff:
 - `bun run verify:fast` (`cargo fmt --check`, `cargo test --workspace`, `docs:check`)

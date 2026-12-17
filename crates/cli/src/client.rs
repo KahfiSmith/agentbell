@@ -39,6 +39,14 @@ pub fn dismiss_session(port: u16, session_id: &str) -> Result<(), String> {
     Ok(())
 }
 
+pub fn show_overlay(port: u16) -> Result<(), String> {
+    let resp = send_request(port, "POST", "/v1/show", Some(""))?;
+    if resp.status >= 400 {
+        return Err(format!("daemon returned {}: {}", resp.status, resp.body));
+    }
+    Ok(())
+}
+
 pub fn send_request(
     port: u16,
     method: &str,

@@ -74,3 +74,21 @@ Dismisses a session from the overlay.
 
 - Returns `200 OK` with `{"dismissed": true}` if found.
 - Returns `404 Not Found` if `session_id` does not exist.
+
+### `POST /v1/show`
+Reveals the overlay window on demand (useful when auto-hidden in `smart` or `notify_only` mode).
+
+Response (`200 OK`):
+```json
+{
+  "shown": true
+}
+```
+
+## Overlay Visibility Modes (`OverlayMode`)
+
+| Mode | Idle | `running` | `needs_input` / `done` / `error` |
+|---|---|---|---|
+| `smart` (default) | Hidden | Compact mini pill | Expanded ringing pill (stays pinned until dismissed) |
+| `always_on` | Compact pill | Compact mini pill | Expanded ringing pill |
+| `notify_only` | Hidden | Hidden | Expanded ringing pill (stays pinned until dismissed) |

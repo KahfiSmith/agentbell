@@ -4,8 +4,13 @@
 
 ## Integration Modes
 
-1. **Hook-based (Preferred):** For CLIs that support lifecycle hooks (turn start, waiting for input, turn complete), invoke `agentbell emit` directly from the hook.
-2. **Universal Wrapper (`agentbell wrap`):** For any CLI or long-running command without hooks, wrap it:
+1. **One-Command Auto-Setup (`agentbell setup`) — Recommended:**
+   ```bash
+   agentbell setup
+   ```
+   Automatically detects installed AI CLIs (`~/.gemini/config/hooks.json` for Antigravity CLI, `~/.claude/settings.json` for Claude Code), asks for confirmation, creates a `.agentbell.bak` backup, and safely merges AgentBell hooks. Use `agentbell setup --uninstall` to remove cleanly or `--dry-run` to preview.
+2. **Hook Snippets (`agentbell hook-snippet <cli>`):** Read-only copy-pasteable configuration for manual setup.
+3. **Universal Wrapper (`agentbell wrap`):** For any CLI or long-running command without hooks, wrap it:
    ```bash
    agentbell wrap --agent my-cli --label "refactor" -- <command> [args...]
    ```

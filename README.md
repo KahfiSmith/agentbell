@@ -54,11 +54,20 @@ cargo run -p agentbell-cli -- emit --agent antigravity --session demo --label "a
 cargo run -p agentbell-cli -- wrap --agent generic --label "tests" -- sleep 3
 ```
 
-### 4. Print hook snippets for your AI CLI
+### 4. Auto-connect your AI CLIs (Antigravity, Claude Code, etc.)
 ```bash
-cargo run -p agentbell-cli -- hook-snippet antigravity
-cargo run -p agentbell-cli -- hook-snippet claude
-cargo run -p agentbell-cli -- hook-snippet gemini
+# Install `agentbell` globally to ~/.cargo/bin
+cargo install --path crates/cli
+
+# Auto-detect installed AI CLIs and configure hooks (with automatic backup)
+agentbell setup
+```
+
+Or print copy-pasteable hook snippets manually:
+```bash
+agentbell hook-snippet antigravity
+agentbell hook-snippet claude
+agentbell hook-snippet gemini
 ```
 
 ## Verification Commands

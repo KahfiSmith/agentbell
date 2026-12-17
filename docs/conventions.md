@@ -17,6 +17,12 @@
 - Unit tests live beside the Rust modules (`#[cfg(test)] mod tests`) covering happy paths, validation errors, store eviction, and HTTP error paths.
 - Run `cargo test --workspace` after every Rust change.
 
+## Git & Branching
+
+- Default branch: `master`.
+- Develop every new feature, fix, or docs update on a dedicated branch (`feat/<slug>`, `fix/<slug>`, `docs/<slug>`, `chore/<slug>`) and merge into `master` after verification passes.
+- Use Conventional Commits (`feat(...)`, `fix(...)`, `docs:`, `chore:`, `ci:`).
+
 ## Setup & Verification Commands
 
 ```bash

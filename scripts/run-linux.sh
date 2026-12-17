@@ -7,8 +7,8 @@ if [[ "${XDG_SESSION_TYPE:-}" == "wayland" ]]; then
   export GDK_BACKEND="${GDK_BACKEND:-x11}"
 fi
 
-# Work around occasional WebKitGTK DMABUF transparency glitches on Linux GPUs.
-export WEBKIT_DISABLE_DMABUF_RENDERER="${WEBKIT_DISABLE_DMABUF_RENDERER:-1}"
+# Avoid WebKitGTK Linux partial-rect clipping artifacts on transparent windows.
+export WEBKIT_DISABLE_COMPOSITING_MODE="${WEBKIT_DISABLE_COMPOSITING_MODE:-1}"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
@@ -18,4 +18,4 @@ if [[ ! -d "apps/overlay/dist" ]]; then
   bun run ui:build
 fi
 
-exec cargo run --manifest-path Cargo.toml -p agentbell-overlay "$@"
+exec cargo run --manifest-path Cargo.toml -p agentbell-overlay --features tauri/custom-protocol "$@"

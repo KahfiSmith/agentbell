@@ -1,0 +1,275 @@
+mod client;
+mod snippets;
+
+use agentbell_protocol::{resolve_port, AgentEvent, AgentState};
+use clap::{Parser, Subcommand, ValueEnum};
+use snippets::HookTarget;
+use std::path::Path;
+use std::process::{Command, ExitCode};
+
+#[derive(Parser)]
+#[command(
+    name = "agentbell",
+    version,
+    about = "Ring your floating desktop overlay when a terminal AI agent finishes."
+)]
+struct Cli {
+    /// Local overlay port (defaults to AGENTBELL_PORT or 47821)
+    #[arg(long, global = true)]
+    port: Option<u16>,
+
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum CliState {
+    Running,
+    NeedsInput,
+    Done,
+    Error,
+}
+
+impl From<CliState> for AgentState {
+    fn from(value: CliState) -> Self {
+        match value {
+            CliState::Running => Self::Running,
+            CliState::NeedsInput => Self::NeedsInput,
+            CliState::Done => Self::Done,
+            CliState::Error => Self::Error,
+        }
+    }
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// Emit a session state event to the running overlay
+    Emit {
+        /// Agent name (e.g. antigravity, claude, gemini, codex)
+        #[arg(long, default_value = "agent")]
+        agent: String,
+
+        /// Unique session identifier
+        #[arg(long)]
+        session: Option<String>,
+
+        /// Current agent state
+        #[arg(long, value_enum)]
+        state: CliState,
+
+        /// Short label (e.g. project or repo name)
+        #[arg(long)]
+        label: Option<String>,
+
+        /// Optional short status message
+        #[arg(long)]
+        message: Option<String>,
+
+        /// Exit with non-zero code if the overlay daemon is not running
+        #[arg(long)]
+        strict: bool,
+    },
+
+    /// List active sessions currently displayed on the overlay
+    Status,
+
+    /// Dismiss a session from the overlay
+    Dismiss {
+        /// Session ID to dismiss
+        session_id: String,
+    },
+
+    /// Wrap any CLI command: emits `running` on start and `done`/`error` on exit
+    Wrap {
+        /// Agent name shown in the overlay
+        #[arg(long, default_value = "cli")]
+        agent: String,
+
+        /// Unique session identifier (auto-generated if omitted)
+        #[arg(long)]
+        session: Option<String>,
+
+        /// Short label (defaults to current directory name)
+        #[arg(long)]
+        label: Option<String>,
+
+        /// Command and arguments to execute
+        #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
+        command: Vec<String>,
+    },
+
+    /// Print copy-pasteable hook snippets for popular AI CLIs
+    HookSnippet {
+        #[arg(value_enum)]
+        target: HookTarget,
+    },
+}
+
+fn default_label() -> Option<String> {
+    std::env::current_dir()
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+}
+
+fn default_session_id(agent: &str) -> String {
+    let dir = default_label().unwrap_or_else(|| "session".to_string());
+    let sanitized: String = dir
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    format!("{agent}-{sanitized}")
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let port = cli.port.unwrap_or_else(resolve_port);
+
+    match cli.command {
+        Commands::Emit {
+            agent,
+            session,
+            state,
+            label,
+            message,
+            strict,
+        } => {
+            let session_id = session.unwrap_or_else(|| default_session_id(&agent));
+            let event = AgentEvent {
+                session_id,
+                agent,
+                state: state.into(),
+                label: label.or_else(default_label),
+                message,
+            };
+            let event = match event.normalized() {
+                Ok(e) => e,
+                Err(err) => {
+                    eprintln!("agentbell: invalid event: {err}");
+                    return ExitCode::from(2);
+                }
+            };
+            match client::post_event(port, &event) {
+                Ok(_) => ExitCode::SUCCESS,
+                Err(err) => {
+                    eprintln!("agentbell: {err}");
+                    if strict {
+                        ExitCode::FAILURE
+                    } else {
+                        ExitCode::SUCCESS
+                    }
+                }
+            }
+        }
+        Commands::Status => match client::list_sessions(port) {
+            Ok(sessions) => {
+                if sessions.is_empty() {
+                    println!("No active sessions.");
+                } else {
+                    for s in sessions {
+                        let label = s.label.as_deref().unwrap_or("-");
+                        println!("[{}] {} ({}) — {}", s.state, s.agent, label, s.session_id);
+                    }
+                }
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("agentbell: {err}");
+                ExitCode::FAILURE
+            }
+        },
+        Commands::Dismiss { session_id } => match client::dismiss_session(port, &session_id) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("agentbell: {err}");
+                ExitCode::FAILURE
+            }
+        },
+        Commands::Wrap {
+            agent,
+            session,
+            label,
+            command,
+        } => {
+            let session_id = session.unwrap_or_else(|| {
+                let pid = std::process::id();
+                format!("{agent}-{pid}")
+            });
+            let resolved_label = label.or_else(default_label);
+            let program = &command[0];
+            let args = &command[1..];
+            let cmd_name = Path::new(program)
+                .file_name()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| program.clone());
+
+            if let Ok(start_ev) = (AgentEvent {
+                session_id: session_id.clone(),
+                agent: agent.clone(),
+                state: AgentState::Running,
+                label: resolved_label.clone(),
+                message: Some(format!("Running {cmd_name}")),
+            })
+            .normalized()
+            {
+                let _ = client::post_event(port, &start_ev);
+            }
+
+            let status = match Command::new(program).args(args).status() {
+                Ok(s) => s,
+                Err(err) => {
+                    eprintln!("agentbell: failed to spawn '{program}': {err}");
+                    if let Ok(err_ev) = (AgentEvent {
+                        session_id,
+                        agent,
+                        state: AgentState::Error,
+                        label: resolved_label,
+                        message: Some(format!("Failed to start {cmd_name}")),
+                    })
+                    .normalized()
+                    {
+                        let _ = client::post_event(port, &err_ev);
+                    }
+                    return ExitCode::FAILURE;
+                }
+            };
+
+            let (final_state, msg) = if status.success() {
+                (AgentState::Done, format!("{cmd_name} finished"))
+            } else {
+                let code = status.code().unwrap_or(1);
+                (
+                    AgentState::Error,
+                    format!("{cmd_name} exited with code {code}"),
+                )
+            };
+
+            if let Ok(end_ev) = (AgentEvent {
+                session_id,
+                agent,
+                state: final_state,
+                label: resolved_label,
+                message: Some(msg),
+            })
+            .normalized()
+            {
+                let _ = client::post_event(port, &end_ev);
+            }
+
+            match status.code() {
+                Some(code) if (0..=255).contains(&code) => ExitCode::from(code as u8),
+                _ if status.success() => ExitCode::SUCCESS,
+                _ => ExitCode::FAILURE,
+            }
+        }
+        Commands::HookSnippet { target } => {
+            println!("{}", snippets::render_snippet(target));
+            ExitCode::SUCCESS
+        }
+    }
+}

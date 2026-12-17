@@ -1,6 +1,4 @@
-use agentbell_protocol::{
-    AgentEvent, AgentState, OverlayMode, SessionSnapshot, MAX_STORED_SESSIONS,
-};
+use agentbell_protocol::{AgentEvent, SessionSnapshot, MAX_STORED_SESSIONS};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -8,22 +6,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 #[derive(Debug, Clone, Default)]
 pub struct SessionStore {
     inner: Arc<Mutex<HashMap<String, SessionSnapshot>>>,
-    mode: Arc<Mutex<OverlayMode>>,
 }
 
 impl SessionStore {
     pub fn new() -> Self {
         Self::default()
-    }
-
-    pub fn mode(&self) -> OverlayMode {
-        *self.mode.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
-    pub fn set_mode(&self, mode: OverlayMode) -> OverlayMode {
-        let mut guard = self.mode.lock().unwrap_or_else(|e| e.into_inner());
-        *guard = mode;
-        *guard
     }
 
     pub fn upsert(&self, event: AgentEvent) -> SessionSnapshot {
@@ -69,10 +56,14 @@ impl SessionStore {
         guard.remove(session_id).is_some()
     }
 
+    #[cfg(test)]
     pub fn clear_done(&self) -> usize {
         let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let before = guard.len();
-        guard.retain(|_, s| s.state != AgentState::Done && s.state != AgentState::Error);
+        guard.retain(|_, s| {
+            s.state != agentbell_protocol::AgentState::Done
+                && s.state != agentbell_protocol::AgentState::Error
+        });
         before.saturating_sub(guard.len())
     }
 
@@ -92,6 +83,7 @@ fn current_time_ms() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use agentbell_protocol::AgentState;
 
     fn sample_event(id: &str, state: AgentState) -> AgentEvent {
         AgentEvent {

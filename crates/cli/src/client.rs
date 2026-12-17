@@ -47,6 +47,14 @@ pub fn show_overlay(port: u16) -> Result<(), String> {
     Ok(())
 }
 
+pub fn open_settings(port: u16) -> Result<(), String> {
+    let resp = send_request(port, "POST", "/v1/settings", Some(""))?;
+    if resp.status >= 400 {
+        return Err(format!("daemon returned {}: {}", resp.status, resp.body));
+    }
+    Ok(())
+}
+
 pub fn send_request(
     port: u16,
     method: &str,

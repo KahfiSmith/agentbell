@@ -6,14 +6,16 @@ use std::io::Read;
 use std::sync::Arc;
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
-pub type OnChangeCallback = Arc<dyn Fn(Vec<SessionSnapshot>) + Send + Sync>;
+pub type OnChangeCallback = Arc<dyn Fn(Vec<SessionSnapshot>, Option<SessionSnapshot>) + Send + Sync>;
 pub type OnShowCallback = Arc<dyn Fn() + Send + Sync>;
+pub type OnSettingsCallback = Arc<dyn Fn() + Send + Sync>;
 
 pub fn spawn_http_server(
     port: u16,
     store: SessionStore,
     on_change: OnChangeCallback,
     on_show: OnShowCallback,
+    on_settings: OnSettingsCallback,
 ) -> Result<(), String> {
     let bind_addr = format!("{DEFAULT_HOST}:{port}");
     let server = Server::http(&bind_addr)
@@ -23,7 +25,7 @@ pub fn spawn_http_server(
         .name("agentbell-http".to_string())
         .spawn(move || {
             for request in server.incoming_requests() {
-                handle_request(request, &store, &on_change, &on_show);
+                handle_request(request, &store, &on_change, &on_show, &on_settings);
             }
         })
         .map_err(|e| format!("failed to spawn http server thread: {e}"))?;
@@ -36,6 +38,7 @@ fn handle_request(
     store: &SessionStore,
     on_change: &OnChangeCallback,
     on_show: &OnShowCallback,
+    on_settings: &OnSettingsCallback,
 ) {
     let method = request.method().clone();
     let url_path = request.url().split('?').next().unwrap_or("/").to_string();
@@ -52,6 +55,10 @@ fn handle_request(
         (Method::Post, "/v1/show") => {
             on_show();
             respond_json(request, 200, &serde_json::json!({ "shown": true }));
+        }
+        (Method::Post, "/v1/settings") => {
+            on_settings();
+            respond_json(request, 200, &serde_json::json!({ "opened": true }));
         }
         (Method::Get, "/v1/sessions") => {
             let sessions = store.list();
@@ -93,7 +100,7 @@ fn handle_request(
             };
 
             let snapshot = store.upsert(normalized);
-            on_change(store.list());
+            on_change(store.list(), Some(snapshot.clone()));
             respond_json(request, 200, &snapshot);
         }
         (Method::Delete, path) if path.starts_with("/v1/sessions/") => {
@@ -104,7 +111,7 @@ fn handle_request(
                 return;
             }
             if store.dismiss(&session_id) {
-                on_change(store.list());
+                on_change(store.list(), None);
                 respond_json(request, 200, &serde_json::json!({ "dismissed": true }));
             } else {
                 respond_error(request, 404, "session not found");
@@ -180,13 +187,25 @@ mod tests {
     fn handles_event_lifecycle_and_validation() {
         let port = free_port();
         let store = SessionStore::new();
-        let on_change: OnChangeCallback = Arc::new(|_| {});
+        let on_change: OnChangeCallback = Arc::new(|_, _| {});
         let shown = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let shown_flag = shown.clone();
         let on_show: OnShowCallback = Arc::new(move || {
             shown_flag.store(true, std::sync::atomic::Ordering::SeqCst);
         });
-        spawn_http_server(port, store.clone(), on_change, on_show).unwrap();
+        let opened = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let opened_flag = opened.clone();
+        let on_settings: OnSettingsCallback = Arc::new(move || {
+            opened_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+        });
+        spawn_http_server(port, store.clone(), on_change, on_show, on_settings).unwrap();
+
+        let settings_req = format!(
+            "POST /v1/settings HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        );
+        let settings_resp = raw_http(port, &settings_req);
+        assert!(settings_resp.starts_with("HTTP/1.1 200"));
+        assert!(opened.load(std::sync::atomic::Ordering::SeqCst));
 
         let show_req = format!(
             "POST /v1/show HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"

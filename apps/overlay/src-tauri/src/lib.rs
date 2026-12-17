@@ -1,113 +1,237 @@
 mod media;
 mod server;
+mod settings;
 mod store;
 
-use agentbell_protocol::{resolve_port, OverlayMode, SessionSnapshot};
+use agentbell_protocol::{
+    resolve_port, AgentEvent, AgentState, AppSettings, OverlayPosition, SessionSnapshot,
+};
 use media::CustomMediaMap;
+use settings::SettingsStore;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use store::SessionStore;
-use tauri::{Emitter, LogicalSize, Manager, PhysicalPosition, Size, State};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{Emitter, LogicalSize, Manager, PhysicalPosition, Size, State, WindowEvent};
 
-const SESSIONS_EVENT: &str = "agentbell://sessions";
-const MODE_EVENT: &str = "agentbell://mode";
-const WINDOW_WIDTH: f64 = 380.0;
-const COMPACT_HEIGHT: f64 = 84.0;
-const EXPANDED_HEIGHT: f64 = 290.0;
-const CUSTOMIZER_HEIGHT: f64 = 360.0;
+const TOAST_EVENT: &str = "agentbell://toast";
+const SETTINGS_EVENT: &str = "agentbell://settings";
+const MEDIA_EVENT: &str = "agentbell://media";
 
-fn position_top_center(window: &tauri::WebviewWindow) {
+const TOAST_WIDTH: f64 = 360.0;
+const TOAST_HEIGHT: f64 = 84.0;
+#[cfg(target_os = "linux")]
+const CORNER_RADIUS: i32 = 16;
+
+#[cfg(target_os = "linux")]
+fn apply_rounded_shape(window: &tauri::WebviewWindow) {
+    use gtk::prelude::WidgetExt;
+
+    let Ok(gtk_win) = window.gtk_window() else {
+        return;
+    };
+
+    let w = TOAST_WIDTH as i32;
+    let h = TOAST_HEIGHT as i32;
+    let r = CORNER_RADIUS;
+    let region = cairo::Region::create();
+
+    // Middle solid body
+    let _ = region.union_rectangle(&cairo::RectangleInt::new(0, r, w, h - 2 * r));
+
+    // Top and bottom rounded corner slices
+    for i in 0..r {
+        let dy = (r - i) as f64 - 0.5;
+        let dx = ((r as f64).powi(2) - dy.powi(2)).max(0.0).sqrt();
+        let inset = (r as f64 - dx).floor() as i32;
+        let slice_w = (w - 2 * inset).max(1);
+        let _ = region.union_rectangle(&cairo::RectangleInt::new(inset, i, slice_w, 1));
+        let _ = region.union_rectangle(&cairo::RectangleInt::new(inset, h - 1 - i, slice_w, 1));
+    }
+
+    gtk_win.shape_combine_region(Some(&region));
+}
+
+#[cfg(not(target_os = "linux"))]
+fn apply_rounded_shape(_window: &tauri::WebviewWindow) {}
+
+#[derive(Clone, Default)]
+struct ToastTimer {
+    generation: Arc<AtomicU64>,
+    hovered: Arc<AtomicBool>,
+}
+
+impl ToastTimer {
+    fn schedule_hide(&self, app: tauri::AppHandle, secs: u64) {
+        let gen = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        if secs == 0 {
+            return;
+        }
+        let gen_ref = self.generation.clone();
+        let hovered_ref = self.hovered.clone();
+
+        std::thread::spawn(move || {
+            let mut remaining_ms = secs * 1000;
+            while remaining_ms > 0 {
+                std::thread::sleep(Duration::from_millis(100));
+                if gen_ref.load(Ordering::SeqCst) != gen {
+                    return;
+                }
+                if !hovered_ref.load(Ordering::SeqCst) {
+                    remaining_ms = remaining_ms.saturating_sub(100);
+                }
+            }
+            if gen_ref.load(Ordering::SeqCst) == gen {
+                if let Some(win) = app.get_webview_window("overlay") {
+                    let _ = win.hide();
+                }
+            }
+        });
+    }
+
+    fn cancel(&self) {
+        self.generation.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn set_hovered(&self, hovered: bool) {
+        self.hovered.store(hovered, Ordering::SeqCst);
+    }
+}
+
+fn position_overlay(window: &tauri::WebviewWindow, pos: OverlayPosition) {
     if let Ok(Some(monitor)) = window.current_monitor() {
         let monitor_size = monitor.size();
         let monitor_pos = monitor.position();
         let scale = monitor.scale_factor();
-        let win_width = (WINDOW_WIDTH * scale) as i32;
+        let win_w = (TOAST_WIDTH * scale) as i32;
+        let win_h = (TOAST_HEIGHT * scale) as i32;
+        let margin = (20.0 * scale) as i32;
         let top_offset = (36.0 * scale) as i32;
-        let x = monitor_pos.x + ((monitor_size.width as i32) - win_width) / 2;
-        let y = monitor_pos.y + top_offset;
+
+        let (x, y) = match pos {
+            OverlayPosition::TopCenter => (
+                monitor_pos.x + ((monitor_size.width as i32) - win_w) / 2,
+                monitor_pos.y + top_offset,
+            ),
+            OverlayPosition::TopRight => (
+                monitor_pos.x + (monitor_size.width as i32) - win_w - margin,
+                monitor_pos.y + top_offset,
+            ),
+            OverlayPosition::BottomRight => (
+                monitor_pos.x + (monitor_size.width as i32) - win_w - margin,
+                monitor_pos.y + (monitor_size.height as i32) - win_h - margin - 24,
+            ),
+        };
         let _ = window.set_position(PhysicalPosition::new(x.max(0), y.max(0)));
     }
 }
 
-fn sync_window(app: &tauri::AppHandle, store: &SessionStore, force_show: bool) {
-    let Some(window) = app.get_webview_window("overlay") else {
-        return;
-    };
+fn show_toast(
+    app: &tauri::AppHandle,
+    snapshot: SessionSnapshot,
+    settings: &AppSettings,
+    timer: &ToastTimer,
+) {
+    let _ = app.emit(TOAST_EVENT, &snapshot);
 
-    let sessions = store.list();
-    let mode = store.mode();
-    let visible = force_show || mode.should_show(&sessions);
-
-    if visible {
-        let height = if mode.is_compact(&sessions) {
-            COMPACT_HEIGHT
-        } else {
-            EXPANDED_HEIGHT
-        };
-        let _ = window.set_size(Size::Logical(LogicalSize::new(WINDOW_WIDTH, height)));
-        position_top_center(&window);
+    if let Some(window) = app.get_webview_window("overlay") {
+        let _ = window.set_size(Size::Logical(LogicalSize::new(TOAST_WIDTH, TOAST_HEIGHT)));
+        position_overlay(&window, settings.position);
+        apply_rounded_shape(&window);
         let _ = window.show();
         let _ = window.set_always_on_top(true);
-        position_top_center(&window);
+        position_overlay(&window, settings.position);
+        apply_rounded_shape(&window);
+    }
+
+    // Running toasts stay visible while running if enabled; finished/alert toasts auto-hide.
+    if snapshot.state == AgentState::Running {
+        timer.cancel();
     } else {
+        timer.schedule_hide(app.clone(), settings.auto_hide_secs);
+    }
+}
+
+fn open_settings_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("settings") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+#[tauri::command]
+fn get_settings(settings_store: State<'_, SettingsStore>) -> AppSettings {
+    settings_store.get()
+}
+
+#[tauri::command]
+fn update_settings(
+    next: AppSettings,
+    settings_store: State<'_, SettingsStore>,
+    timer: State<'_, ToastTimer>,
+    app: tauri::AppHandle,
+) -> Result<AppSettings, String> {
+    let saved = settings_store.update(next)?;
+    let _ = app.emit(SETTINGS_EVENT, &saved);
+
+    if let Some(window) = app.get_webview_window("overlay") {
+        if window.is_visible().unwrap_or(false) {
+            position_overlay(&window, saved.position);
+            if saved.auto_hide_secs == 0 {
+                timer.cancel();
+            } else {
+                timer.schedule_hide(app.clone(), saved.auto_hide_secs);
+            }
+        }
+    }
+
+    Ok(saved)
+}
+
+#[tauri::command]
+fn set_hover(hovered: bool, timer: State<'_, ToastTimer>) {
+    timer.set_hovered(hovered);
+}
+
+#[tauri::command]
+fn hide_overlay(app: tauri::AppHandle, timer: State<'_, ToastTimer>) {
+    timer.cancel();
+    if let Some(window) = app.get_webview_window("overlay") {
         let _ = window.hide();
     }
 }
 
 #[tauri::command]
-fn get_sessions(store: State<'_, SessionStore>) -> Vec<SessionSnapshot> {
-    store.list()
+fn open_settings(app: tauri::AppHandle) {
+    open_settings_window(&app);
 }
 
 #[tauri::command]
-fn get_mode(store: State<'_, SessionStore>) -> OverlayMode {
-    store.mode()
-}
-
-#[tauri::command]
-fn set_mode(
-    mode: OverlayMode,
+fn test_notification(
+    state: AgentState,
     store: State<'_, SessionStore>,
+    settings_store: State<'_, SettingsStore>,
+    timer: State<'_, ToastTimer>,
     app: tauri::AppHandle,
-) -> OverlayMode {
-    let updated = store.set_mode(mode);
-    let _ = app.emit(MODE_EVENT, updated);
-    // Keep window briefly visible when switching modes interactively;
-    // it will hide automatically once sessions are dismissed or via hide button.
-    let sessions = store.list();
-    if let Some(window) = app.get_webview_window("overlay") {
-        let height = if updated.is_compact(&sessions) {
-            COMPACT_HEIGHT
-        } else {
-            EXPANDED_HEIGHT
-        };
-        let _ = window.set_size(Size::Logical(LogicalSize::new(WINDOW_WIDTH, height)));
-    }
-    updated
-}
-
-#[tauri::command]
-fn set_expanded(expanded: bool, app: tauri::AppHandle) {
-    if let Some(window) = app.get_webview_window("overlay") {
-        let height = if expanded {
-            EXPANDED_HEIGHT
-        } else {
-            COMPACT_HEIGHT
-        };
-        let _ = window.set_size(Size::Logical(LogicalSize::new(WINDOW_WIDTH, height)));
-    }
-}
-
-#[tauri::command]
-fn set_window_height(mode: String, app: tauri::AppHandle) {
-    if let Some(window) = app.get_webview_window("overlay") {
-        let height = match mode.as_str() {
-            "customizer" => CUSTOMIZER_HEIGHT,
-            "expanded" => EXPANDED_HEIGHT,
-            _ => COMPACT_HEIGHT,
-        };
-        let _ = window.set_size(Size::Logical(LogicalSize::new(WINDOW_WIDTH, height)));
-    }
+) {
+    let msg = match state {
+        AgentState::Done => "Prompt finished! Ready for you.",
+        AgentState::NeedsInput => "Waiting for your approval.",
+        AgentState::Running => "Generating response...",
+        AgentState::Error => "Command exited with error.",
+    };
+    let snapshot = store.upsert(AgentEvent {
+        session_id: "settings-preview".into(),
+        agent: "antigravity".into(),
+        state,
+        label: Some("preview".into()),
+        message: Some(msg.into()),
+    });
+    let settings = settings_store.get();
+    show_toast(&app, snapshot, &settings, &timer);
 }
 
 #[tauri::command]
@@ -120,73 +244,142 @@ fn save_custom_media(
     state: String,
     ext: String,
     bytes: Vec<u8>,
-) -> Result<CustomMediaMap, String> {
-    media::save_custom_media(&state, &ext, &bytes)
-}
-
-#[tauri::command]
-fn clear_custom_media(state: String) -> Result<CustomMediaMap, String> {
-    media::clear_custom_media(&state)
-}
-
-#[tauri::command]
-fn hide_overlay(app: tauri::AppHandle) {
-    if let Some(window) = app.get_webview_window("overlay") {
-        let _ = window.hide();
-    }
-}
-
-#[tauri::command]
-fn dismiss_session(
-    session_id: String,
-    store: State<'_, SessionStore>,
     app: tauri::AppHandle,
-) -> Vec<SessionSnapshot> {
-    store.dismiss(&session_id);
-    let sessions = store.list();
-    let _ = app.emit(SESSIONS_EVENT, &sessions);
-    sync_window(&app, &store, false);
-    sessions
+) -> Result<CustomMediaMap, String> {
+    let updated = media::save_custom_media(&state, &ext, &bytes)?;
+    let _ = app.emit(MEDIA_EVENT, &updated);
+    Ok(updated)
 }
 
 #[tauri::command]
-fn clear_done(store: State<'_, SessionStore>, app: tauri::AppHandle) -> Vec<SessionSnapshot> {
-    store.clear_done();
-    let sessions = store.list();
-    let _ = app.emit(SESSIONS_EVENT, &sessions);
-    sync_window(&app, &store, false);
-    sessions
+fn clear_custom_media(state: String, app: tauri::AppHandle) -> Result<CustomMediaMap, String> {
+    let updated = media::clear_custom_media(&state)?;
+    let _ = app.emit(MEDIA_EVENT, &updated);
+    Ok(updated)
+}
+
+fn setup_tray(
+    app: &tauri::App,
+    store: SessionStore,
+    settings_store: SettingsStore,
+    timer: ToastTimer,
+) -> tauri::Result<()> {
+    let open_settings_item =
+        MenuItem::with_id(app, "open_settings", "Open Settings", true, None::<&str>)?;
+    let test_toast_item =
+        MenuItem::with_id(app, "test_toast", "Test Notification", true, None::<&str>)?;
+    let sep = PredefinedMenuItem::separator(app)?;
+    let quit_item = MenuItem::with_id(app, "quit", "Quit AgentBell", true, None::<&str>)?;
+
+    let menu = Menu::with_items(
+        app,
+        &[&open_settings_item, &test_toast_item, &sep, &quit_item],
+    )?;
+
+    let mut builder = TrayIconBuilder::with_id("agentbell-tray")
+        .tooltip("AgentBell")
+        .menu(&menu)
+        .on_menu_event(move |app_handle, event| match event.id().as_ref() {
+            "open_settings" => open_settings_window(app_handle),
+            "test_toast" => {
+                let snapshot = store.upsert(AgentEvent {
+                    session_id: "tray-preview".into(),
+                    agent: "antigravity".into(),
+                    state: AgentState::Done,
+                    label: Some("preview".into()),
+                    message: Some("Prompt finished! Ready for you.".into()),
+                });
+                let current = settings_store.get();
+                show_toast(app_handle, snapshot, &current, &timer);
+            }
+            "quit" => {
+                app_handle.exit(0);
+            }
+            _ => {}
+        });
+
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+
+    builder.build(app)?;
+    Ok(())
 }
 
 pub fn run() {
     let store = SessionStore::new();
+    let settings_store = SettingsStore::load_or_default();
+    let timer = ToastTimer::default();
     let port = resolve_port();
 
     tauri::Builder::default()
         .manage(store.clone())
+        .manage(settings_store.clone())
+        .manage(timer.clone())
+        .on_window_event(|window, event| {
+            // Closing the Settings window hides it instead of terminating the background daemon.
+            if window.label() == "settings" {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .setup(move |app| {
-            if let Some(window) = app.get_webview_window("overlay") {
-                position_top_center(&window);
-                let _ = window.set_always_on_top(true);
+            if let Err(err) = setup_tray(
+                app,
+                store.clone(),
+                settings_store.clone(),
+                timer.clone(),
+            ) {
+                eprintln!("[agentbell] tray setup failed: {err}");
             }
 
             let app_handle = app.handle().clone();
-            let store_for_change = store.clone();
-            let on_change = Arc::new(move |sessions: Vec<SessionSnapshot>| {
-                let _ = app_handle.emit(SESSIONS_EVENT, &sessions);
-                sync_window(&app_handle, &store_for_change, false);
-            });
+            let settings_for_change = settings_store.clone();
+            let timer_for_change = timer.clone();
+            let on_change = Arc::new(
+                move |_sessions: Vec<SessionSnapshot>, latest: Option<SessionSnapshot>| {
+                    if let Some(snapshot) = latest {
+                        let current = settings_for_change.get();
+                        if current.should_pop_for(snapshot.state) {
+                            show_toast(&app_handle, snapshot, &current, &timer_for_change);
+                        }
+                    }
+                },
+            );
 
             let app_for_show = app.handle().clone();
-            let store_for_show = store.clone();
+            let settings_for_show = settings_store.clone();
+            let timer_for_show = timer.clone();
             let on_show = Arc::new(move || {
-                sync_window(&app_for_show, &store_for_show, true);
+                let current = settings_for_show.get();
+                let preview = SessionSnapshot {
+                    session_id: "manual-show".into(),
+                    agent: "agentbell".into(),
+                    state: AgentState::Done,
+                    label: Some("ready".into()),
+                    message: Some("Run `agentbell settings` to customize".into()),
+                    updated_at_ms: 0,
+                };
+                show_toast(&app_for_show, preview, &current, &timer_for_show);
             });
 
-            match server::spawn_http_server(port, store.clone(), on_change, on_show) {
+            let app_for_settings = app.handle().clone();
+            let on_settings = Arc::new(move || {
+                open_settings_window(&app_for_settings);
+            });
+
+            match server::spawn_http_server(
+                port,
+                store.clone(),
+                on_change,
+                on_show,
+                on_settings,
+            ) {
                 Ok(()) => {
                     println!(
-                        "[agentbell] Overlay active (mode: smart) — listening on http://127.0.0.1:{port}"
+                        "[agentbell] Running in background on http://127.0.0.1:{port} (run `agentbell settings` to customize)"
                     );
                 }
                 Err(err) => {
@@ -194,29 +387,18 @@ pub fn run() {
                 }
             }
 
-            // Show compact pill briefly on startup so the user sees AgentBell is alive,
-            // then tuck away automatically if still idle in Smart / NotifyOnly mode.
-            let startup_app = app.handle().clone();
-            let startup_store = store.clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(Duration::from_millis(2500));
-                sync_window(&startup_app, &startup_store, false);
-            });
-
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            get_sessions,
-            get_mode,
-            set_mode,
-            set_expanded,
-            set_window_height,
+            get_settings,
+            update_settings,
+            set_hover,
+            hide_overlay,
+            open_settings,
+            test_notification,
             get_custom_media,
             save_custom_media,
-            clear_custom_media,
-            hide_overlay,
-            dismiss_session,
-            clear_done
+            clear_custom_media
         ])
         .run(tauri::generate_context!())
         .expect("error while running AgentBell overlay");

@@ -18,4 +18,8 @@ agentbell-protocol.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tiny_http.workspace = true
-tauri = { version = "2", features = ["macos-private-api"] }
+tauri = { version = "2", features = ["macos-private-api", "tray-icon", "image-png"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+cairo-rs = "0.22"

@@ -76,12 +76,22 @@ Dismisses a session from the overlay.
 - Returns `404 Not Found` if `session_id` does not exist.
 
 ### `POST /v1/show`
-Reveals the overlay window on demand (useful when auto-hidden in `smart` or `notify_only` mode).
+Shows a quick preview toast notification on screen.
 
 Response (`200 OK`):
 ```json
 {
   "shown": true
+}
+```
+
+### `POST /v1/settings`
+Opens and focuses the standalone **AgentBell Settings** window (which hides on close so the daemon keeps running in the background).
+
+Response (`200 OK`):
+```json
+{
+  "opened": true
 }
 ```
 

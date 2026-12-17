@@ -1,0 +1,19 @@
+{
+  "name": "agentbell-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Animated floating overlay and CLI companion that rings when your terminal AI agent finishes.",
+  "scripts": {
+    "docs:check": "node ./scripts/check-docs.mjs",
+    "ui:install": "cd apps/overlay && bun install",
+    "ui:dev": "cd apps/overlay && bun run dev",
+    "ui:typecheck": "cd apps/overlay && bun run typecheck",
+    "ui:build": "cd apps/overlay && bun run build",
+    "rust:fmt": "cargo fmt --all -- --check",
+    "rust:clippy": "cargo clippy --workspace --all-targets -- -D warnings",
+    "rust:test": "cargo test --workspace",
+    "rust:build": "cargo build --workspace",
+    "verify:fast": "cargo fmt --all -- --check && cargo test --workspace && node ./scripts/check-docs.mjs",
+    "verify:all": "bun run verify:fast && bun run rust:clippy && bun run ui:typecheck && bun run ui:build"
+  }
+}

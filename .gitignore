@@ -1,0 +1,27 @@
+# Rust
+/target
+**/*.rs.bk
+
+# Node / Bun / Vite
+node_modules/
+dist/
+apps/overlay/dist/
+apps/overlay/node_modules/
+*.tsbuildinfo
+
+# Tauri build outputs
+apps/overlay/src-tauri/target/
+apps/overlay/src-tauri/gen/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Env & local runtime
+.env
+.env.local
+*.log

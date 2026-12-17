@@ -100,8 +100,11 @@ enum Commands {
         command: Vec<String>,
     },
 
-    /// Reveal the floating overlay window (useful in Smart or Notify Only mode)
+    /// Reveal a preview notification toast
     Show,
+
+    /// Open the standalone AgentBell Settings window
+    Settings,
 
     /// Auto-detect and install (or uninstall) hooks for supported AI CLIs
     Setup {
@@ -292,6 +295,13 @@ fn main() -> ExitCode {
             }
         }
         Commands::Show => match client::show_overlay(port) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("agentbell: {err}");
+                ExitCode::FAILURE
+            }
+        },
+        Commands::Settings => match client::open_settings(port) {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {
                 eprintln!("agentbell: {err}");

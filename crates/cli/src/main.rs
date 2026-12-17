@@ -1,8 +1,10 @@
 mod client;
+mod setup;
 mod snippets;
 
 use agentbell_protocol::{resolve_port, AgentEvent, AgentState};
 use clap::{Parser, Subcommand, ValueEnum};
+use setup::{SetupOptions, SetupTarget};
 use snippets::HookTarget;
 use std::path::Path;
 use std::process::{Command, ExitCode};
@@ -96,6 +98,28 @@ enum Commands {
         /// Command and arguments to execute
         #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
         command: Vec<String>,
+    },
+
+    /// Reveal the floating overlay window (useful in Smart or Notify Only mode)
+    Show,
+
+    /// Auto-detect and install (or uninstall) hooks for supported AI CLIs
+    Setup {
+        /// Which CLI to configure (defaults to auto-detecting installed CLIs)
+        #[arg(long, value_enum, default_value_t = SetupTarget::Auto)]
+        target: SetupTarget,
+
+        /// Skip confirmation prompt
+        #[arg(short = 'y', long)]
+        yes: bool,
+
+        /// Remove AgentBell hooks instead of installing them
+        #[arg(long)]
+        uninstall: bool,
+
+        /// Show planned changes without modifying any files
+        #[arg(long)]
+        dry_run: bool,
     },
 
     /// Print copy-pasteable hook snippets for popular AI CLIs
@@ -267,6 +291,30 @@ fn main() -> ExitCode {
                 _ => ExitCode::FAILURE,
             }
         }
+        Commands::Show => match client::show_overlay(port) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("agentbell: {err}");
+                ExitCode::FAILURE
+            }
+        },
+        Commands::Setup {
+            target,
+            yes,
+            uninstall,
+            dry_run,
+        } => match setup::run_setup(SetupOptions {
+            target,
+            yes,
+            uninstall,
+            dry_run,
+        }) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("agentbell: {err}");
+                ExitCode::FAILURE
+            }
+        },
         Commands::HookSnippet { target } => {
             println!("{}", snippets::render_snippet(target));
             ExitCode::SUCCESS

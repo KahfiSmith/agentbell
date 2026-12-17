@@ -11,15 +11,25 @@ pub enum HookTarget {
 pub fn render_snippet(target: HookTarget) -> &'static str {
     match target {
         HookTarget::Antigravity => {
-            r#"# Antigravity CLI hook commands
-# Emit when a prompt turn starts:
-agentbell emit --agent antigravity --session "${AGENTBELL_SESSION:-antigravity}" --label "$(basename "$PWD")" --state running
-
-# Emit when the agent pauses for input / approval:
-agentbell emit --agent antigravity --session "${AGENTBELL_SESSION:-antigravity}" --label "$(basename "$PWD")" --state needs_input
-
-# Emit when the prompt turn finishes:
-agentbell emit --agent antigravity --session "${AGENTBELL_SESSION:-antigravity}" --label "$(basename "$PWD")" --state done"#
+            r#"// Add to ~/.gemini/config/hooks.json (or run `agentbell setup --target antigravity`):
+{
+  "agentbell": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "agentbell emit --agent antigravity --session antigravity --state running --message 'Generating...' && echo '{}'",
+        "timeout": 5
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "agentbell emit --agent antigravity --session antigravity --state done --message 'Prompt finished' && echo '{}'",
+        "timeout": 5
+      }
+    ]
+  }
+}"#
         }
         HookTarget::Claude => {
             r#"// Add to ~/.claude/settings.json under "hooks":

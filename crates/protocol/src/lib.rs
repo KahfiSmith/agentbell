@@ -12,6 +12,51 @@ pub const MAX_STORED_SESSIONS: usize = 32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
+pub enum OverlayPosition {
+    #[default]
+    TopCenter,
+    TopRight,
+    BottomRight,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppSettings {
+    /// Seconds before a notification toast auto-hides (0 = stay pinned until dismissed)
+    pub auto_hide_secs: u64,
+    /// Whether to show a toast while an agent is still `running`
+    pub show_running: bool,
+    /// Screen corner/edge where notifications appear
+    pub position: OverlayPosition,
+    /// Mute synthesized chime sounds
+    pub muted: bool,
+    /// Built-in cartoon theme (`bell_buddy` or `mochi_cat`)
+    pub theme: String,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            auto_hide_secs: 4,
+            show_running: false,
+            position: OverlayPosition::TopCenter,
+            muted: false,
+            theme: "bell_buddy".to_string(),
+        }
+    }
+}
+
+impl AppSettings {
+    pub fn should_pop_for(&self, state: AgentState) -> bool {
+        match state {
+            AgentState::Running => self.show_running,
+            AgentState::NeedsInput | AgentState::Done | AgentState::Error => true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
 pub enum OverlayMode {
     #[default]
     Smart,

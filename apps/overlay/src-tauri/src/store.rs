@@ -1,4 +1,6 @@
-use agentbell_protocol::{AgentEvent, AgentState, SessionSnapshot, MAX_STORED_SESSIONS};
+use agentbell_protocol::{
+    AgentEvent, AgentState, OverlayMode, SessionSnapshot, MAX_STORED_SESSIONS,
+};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -6,11 +8,22 @@ use std::time::{SystemTime, UNIX_EPOCH};
 #[derive(Debug, Clone, Default)]
 pub struct SessionStore {
     inner: Arc<Mutex<HashMap<String, SessionSnapshot>>>,
+    mode: Arc<Mutex<OverlayMode>>,
 }
 
 impl SessionStore {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn mode(&self) -> OverlayMode {
+        *self.mode.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn set_mode(&self, mode: OverlayMode) -> OverlayMode {
+        let mut guard = self.mode.lock().unwrap_or_else(|e| e.into_inner());
+        *guard = mode;
+        *guard
     }
 
     pub fn upsert(&self, event: AgentEvent) -> SessionSnapshot {

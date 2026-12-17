@@ -26,3 +26,4 @@ Trivial changes (typos, single-file non-security bug fixes) may fast-track direc
 
 ### Implemented Specs
 - [Core MVP (Protocol, CLI, Animated Overlay)](specs/core-mvp/01-spec.md) — **Verified (Linux MVP)** (Loopback event API, `agentbell` CLI, Tauri v2 floating bell overlay for Linux-first cross-platform use).
+- [Smart Overlay Modes](specs/smart-overlay-modes/01-spec.md) — **Verified** (Dynamic Island `smart` / `always_on` / `notify_only` modes, native window show/hide & dynamic sizing, `agentbell show`).

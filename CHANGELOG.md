@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Redesigned iconic **Minimal Buddy Mark** application and system tray icon (`icon.png` 128×128 and multi-size Windows `icon.ico`).
+- Click anywhere on the notification toast to dismiss it immediately.
 - Live thumbnail previews in Settings for each notification slot, `.jpg`/`.jpeg` custom media support, 4 synthesized chime presets (`soft_bell`, `classic_ding`, `arcade_pop`, `subtle_tick`), and a volume slider.
 - Cross-platform login autostart for Linux (`.desktop`), macOS (`LaunchAgent` `.plist`), and Windows (silent Startup `.vbs`).
 - 3-OS GitHub Actions CI matrix (`ubuntu-latest`, `macos-latest`, `windows-latest`) and tag-triggered Draft Release workflow (`.github/workflows/release.yml`) with SHA-256 checksums.
@@ -15,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Clean WhatsApp-style single-shot toast notification (auto-hides after 4s with hover pause and progress bar) separated from a standalone **AgentBell Settings** window (`agentbell settings` / `POST /v1/settings`) persisted to `~/.config/agentbell/settings.json`.
 
 ### Fixed
+- Create the Settings window dynamically on demand with explicit centered monitor coordinates and dark pre-paint styling so it reliably reopens on GTK3/XWayland, always lands centered, and avoids white startup flicker.
+- Cap toast hover pause at 8 seconds so notifications can never freeze permanently if `mouseleave` is missed.
 - Use cross-platform double-quoted hook commands (compatible with both Unix `sh -c` and Windows `cmd /c`) and timestamped `.agentbell.bak` backups in `agentbell setup`.
 - Reject cross-origin browser requests (`Origin` header) and non-loopback `Host` headers on the local HTTP server (`403 Forbidden`) to prevent CSRF/DNS rebinding.
 - Add single-instance guard in `agentbell-overlay` so launching a second instance opens the existing Settings window and exits cleanly without creating a duplicate tray icon.

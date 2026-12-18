@@ -17,7 +17,11 @@ use std::time::Duration;
 use store::SessionStore;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{Emitter, LogicalSize, Manager, PhysicalPosition, Size, State, WindowEvent};
+use tauri::window::Color;
+use tauri::{
+    Emitter, LogicalSize, Manager, PhysicalPosition, RunEvent, Size, State, WebviewUrl,
+    WebviewWindowBuilder,
+};
 
 const TOAST_EVENT: &str = "agentbell://toast";
 const SETTINGS_EVENT: &str = "agentbell://settings";
@@ -80,12 +84,17 @@ impl ToastTimer {
 
         std::thread::spawn(move || {
             let mut remaining_ms = secs * 1000;
+            let mut hovered_ms: u64 = 0;
+            const MAX_HOVER_PAUSE_MS: u64 = 8000;
+
             while remaining_ms > 0 {
                 std::thread::sleep(Duration::from_millis(100));
                 if gen_ref.load(Ordering::SeqCst) != gen {
                     return;
                 }
-                if !hovered_ref.load(Ordering::SeqCst) {
+                if hovered_ref.load(Ordering::SeqCst) && hovered_ms < MAX_HOVER_PAUSE_MS {
+                    hovered_ms += 100;
+                } else {
                     remaining_ms = remaining_ms.saturating_sub(100);
                 }
             }
@@ -132,6 +141,7 @@ fn position_overlay(window: &tauri::WebviewWindow, pos: OverlayPosition) {
                 monitor_pos.y + (monitor_size.height as i32) - win_h - margin - 24,
             ),
         };
+
         let _ = window.set_position(PhysicalPosition::new(x.max(0), y.max(0)));
     }
 }
@@ -162,17 +172,78 @@ fn show_toast(
     }
 }
 
+const SETTINGS_WIDTH: f64 = 460.0;
+const SETTINGS_HEIGHT: f64 = 560.0;
+const SETTINGS_TITLEBAR_ESTIMATE: f64 = 32.0;
+
+fn centered_physical_pos(
+    monitor: &tauri::Monitor,
+    width: f64,
+    height: f64,
+) -> (PhysicalPosition<i32>, (f64, f64)) {
+    let monitor_size = monitor.size();
+    let monitor_pos = monitor.position();
+    let scale = monitor.scale_factor();
+    let win_w = (width * scale) as i32;
+    let win_h = ((height + SETTINGS_TITLEBAR_ESTIMATE) * scale) as i32;
+    let x = (monitor_pos.x + ((monitor_size.width as i32) - win_w) / 2).max(0);
+    let y = (monitor_pos.y + ((monitor_size.height as i32) - win_h) / 2).max(0);
+    (
+        PhysicalPosition::new(x, y),
+        (x as f64 / scale, y as f64 / scale),
+    )
+}
+
+fn center_settings_window(window: &tauri::WebviewWindow) {
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten());
+    if let Some(monitor) = monitor {
+        let (phys, _) = centered_physical_pos(&monitor, SETTINGS_WIDTH, SETTINGS_HEIGHT);
+        let _ = window.set_position(phys);
+    } else {
+        let _ = window.center();
+    }
+}
+
 fn open_settings_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("settings") {
-        let _ = window.center();
-        let _ = window.show();
         let _ = window.unminimize();
-        // Briefly toggle always-on-top so GNOME Mutter raises the window
-        // to the foreground even on the second/subsequent open.
-        let _ = window.set_always_on_top(true);
-        let _ = window.center();
+        center_settings_window(&window);
+        let _ = window.show();
+        center_settings_window(&window);
         let _ = window.set_focus();
-        let _ = window.set_always_on_top(false);
+        return;
+    }
+
+    let mut builder =
+        WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html".into()))
+            .title("AgentBell Settings")
+            .inner_size(SETTINGS_WIDTH, SETTINGS_HEIGHT)
+            .resizable(false)
+            .background_color(Color(20, 23, 32, 255))
+            .visible(false)
+            .focused(true);
+
+    if let Ok(Some(monitor)) = app.primary_monitor() {
+        let (_, (lx, ly)) = centered_physical_pos(&monitor, SETTINGS_WIDTH, SETTINGS_HEIGHT);
+        builder = builder.position(lx, ly);
+    } else {
+        builder = builder.center();
+    }
+
+    match builder.build() {
+        Ok(window) => {
+            center_settings_window(&window);
+            let _ = window.show();
+            center_settings_window(&window);
+            let _ = window.set_focus();
+        }
+        Err(err) => {
+            eprintln!("[agentbell] failed to open settings window: {err}");
+        }
     }
 }
 
@@ -350,19 +421,10 @@ pub fn run() {
     let timer = ToastTimer::default();
     let port = resolve_port();
 
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .manage(store.clone())
         .manage(settings_store.clone())
         .manage(timer.clone())
-        .on_window_event(|window, event| {
-            // Closing the Settings window hides it instead of terminating the background daemon.
-            if window.label() == "settings" {
-                if let WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    let _ = window.hide();
-                }
-            }
-        })
         .setup(move |app| {
             let app_handle = app.handle().clone();
             let settings_for_change = settings_store.clone();
@@ -447,6 +509,15 @@ pub fn run() {
             save_custom_media,
             clear_custom_media
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running AgentBell overlay");
+        .build(tauri::generate_context!())
+        .expect("error while building AgentBell overlay");
+
+    app.run(|_app_handle, event| {
+        if let RunEvent::ExitRequested { code, api, .. } = event {
+            // Keep running in background when windows close; allow explicit Quit (code = Some(_)).
+            if code.is_none() {
+                api.prevent_exit();
+            }
+        }
+    });
 }

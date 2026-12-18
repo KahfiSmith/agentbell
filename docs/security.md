@@ -4,9 +4,11 @@
 
 ## Threat Model & Controls
 
-1. **Loopback-Only Networking**
+1. **Loopback-Only Networking & Browser CSRF / DNS-Rebinding Guard**
    - The local HTTP server MUST bind strictly to `127.0.0.1` (`SocketAddr::from(([127, 0, 0, 1], port))`).
    - Never bind to `0.0.0.0` or expose the daemon on LAN interfaces.
+   - Reject any request carrying an `Origin` header (`403 Forbidden`) so untrusted websites in a browser cannot trigger notifications or open Settings.
+   - Reject non-loopback `Host` headers (`403 Forbidden`) to mitigate DNS rebinding.
 
 2. **Strict Input Validation & Bounds**
    - All `POST /v1/events` payloads are capped at 8 KB and validated through `crates/protocol::AgentEvent::validate()`.

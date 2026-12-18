@@ -9,6 +9,8 @@ use agentbell_protocol::{
 };
 use media::CustomMediaMap;
 use settings::SettingsStore;
+use std::io::Write;
+use std::net::{SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -328,6 +330,20 @@ fn setup_tray(
     Ok(())
 }
 
+fn notify_existing_instance(port: u16) -> bool {
+    let Ok(addr) = format!("127.0.0.1:{port}").parse::<SocketAddr>() else {
+        return false;
+    };
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(300)) else {
+        return false;
+    };
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
+    let req = format!(
+        "POST /v1/settings HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(req.as_bytes()).is_ok()
+}
+
 pub fn run() {
     let store = SessionStore::new();
     let settings_store = SettingsStore::load_or_default();
@@ -348,15 +364,6 @@ pub fn run() {
             }
         })
         .setup(move |app| {
-            if let Err(err) = setup_tray(
-                app,
-                store.clone(),
-                settings_store.clone(),
-                timer.clone(),
-            ) {
-                eprintln!("[agentbell] tray setup failed: {err}");
-            }
-
             let app_handle = app.handle().clone();
             let settings_for_change = settings_store.clone();
             let timer_for_change = timer.clone();
@@ -405,8 +412,24 @@ pub fn run() {
                     );
                 }
                 Err(err) => {
+                    if notify_existing_instance(port) {
+                        println!(
+                            "[agentbell] Already running on 127.0.0.1:{port}; opened existing Settings window."
+                        );
+                        std::process::exit(0);
+                    }
                     eprintln!("[agentbell] {err}");
+                    std::process::exit(1);
                 }
+            }
+
+            if let Err(err) = setup_tray(
+                app,
+                store.clone(),
+                settings_store.clone(),
+                timer.clone(),
+            ) {
+                eprintln!("[agentbell] tray setup failed: {err}");
             }
 
             Ok(())

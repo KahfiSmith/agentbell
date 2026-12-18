@@ -7,22 +7,22 @@
 ```text
 Terminal AI CLI (Antigravity / Claude Code / Gemini / Codex / wrap)
   -> agentbell CLI (`crates/cli`)
-     -> HTTP POST http://127.0.0.1:47821/v1/events
+     -> HTTP POST http://127.0.0.1:47821/v1/events (or /v1/settings, /v1/show)
         -> Overlay Local Server (`apps/overlay/src-tauri/src/server.rs`)
-           -> In-Memory SessionStore (`apps/overlay/src-tauri/src/store.rs`)
-              -> Tauri Event (`agentbell://sessions`)
-                 -> Floating Pill UI (`apps/overlay/src/App.tsx`) + Web Audio Chime
+           -> SessionStore + SettingsStore + ToastTimer (`store.rs`, `settings.rs`, `lib.rs`)
+              -> Tauri Events (`agentbell://toast`, `agentbell://settings`, `agentbell://media`)
+                 -> Rounded Toast (`ToastApp.tsx`) + Standalone Settings (`SettingsApp.tsx`) + System Tray
 ```
 
 ## Workspace Layers & Ownership
 
 | Layer | Path | Responsibility |
 |---|---|---|
-| Shared Protocol | `crates/protocol` | `AgentState`, `AgentEvent`, `SessionSnapshot`, `HealthResponse`, validation, default port (`47821`) |
-| CLI Client | `crates/cli` | Fast binary (`agentbell`) for `emit`, `status`, `dismiss`, `wrap`, and `hook-snippet` |
-| Overlay Daemon | `apps/overlay/src-tauri` | Tauri v2 window lifecycle, `127.0.0.1` HTTP server (`tiny_http`), thread-safe `SessionStore`, Tauri commands & event emitter |
-| Overlay UI | `apps/overlay/src` | Transparent, frameless floating pill with state-driven bell animations, multi-session list, dismiss controls, and synthesized chime |
-| Scripts | `scripts/` | Linux Wayland/XWayland launcher (`run-linux.sh`) and doc link checker (`check-docs.mjs`) |
+| Shared Protocol | `crates/protocol` | `AgentState`, `AgentEvent`, `SessionSnapshot`, `AppSettings`, `OverlayPosition`, `HealthResponse`, validation, default port (`47821`) |
+| CLI Client | `crates/cli` | Fast binary (`agentbell`) for `emit` (`--cli-only`), `status`, `dismiss`, `wrap`, `show`, `settings`, `setup`, and `hook-snippet` |
+| Overlay Daemon | `apps/overlay/src-tauri` | Tauri v2 System Tray + dual windows (`overlay` toast & `settings`), `127.0.0.1` HTTP server (`tiny_http`), `SessionStore`, persistent `SettingsStore`, `ToastTimer` with hover pause, custom media (`media.rs`), cross-platform login autostart (`autostart.rs`) |
+| Overlay UI | `apps/overlay/src` | Clean WhatsApp-style rounded toast (`ToastApp.tsx`), standalone Settings window (`SettingsApp.tsx`), built-in cartoon buddies & Custom GIF stage (`CartoonStage.tsx`), and synthesized Web Audio chime (`sound.ts`) |
+| Scripts | `scripts/` | Linux launcher (`run-linux.sh`), Linux release installer + autostart (`install-linux.sh`), and doc checker (`check-docs.mjs`) |
 
 ## Dependency Direction
 
@@ -35,13 +35,13 @@ apps/overlay/src       -> Tauri IPC (`invoke` / `listen`) matching `crates/proto
 - `crates/protocol` must **never** depend on `crates/cli`, `tauri`, or UI tooling.
 - `crates/cli` must stay free of heavy async/TLS runtimes so hook invocations complete in a few milliseconds.
 
-## Platform Notes (Linux First, Cross-Platform Ready)
+## Platform Notes (Cross-Platform)
 
-| Platform | Overlay Strategy | Notes |
+| Platform | Overlay & Autostart Strategy | Notes |
 |---|---|---|
-| Linux (GNOME Wayland) | Tauri v2 via XWayland (`GDK_BACKEND=x11`) | GNOME Mutter restricts native Wayland self-positioning and always-on-top; `scripts/run-linux.sh` sets `GDK_BACKEND=x11` automatically. |
-| Linux (X11 / wlroots) | Tauri v2 native transparent always-on-top | Works out of the box. |
-| macOS / Windows | Tauri v2 native transparent always-on-top | Same codebase; platform polish and installers planned after Linux MVP. |
+| Linux (GNOME Wayland / X11) | Tauri v2 via XWayland (`GDK_BACKEND=x11`) + GTK/Cairo rounded mask + `~/.config/autostart/agentbell.desktop` | Verified live on Fedora GNOME; `scripts/run-linux.sh` and `scripts/install-linux.sh` handle Wayland/XWayland flags automatically. |
+| macOS | Tauri v2 native overlay + Menu Bar tray + `~/Library/LaunchAgents/dev.agentbell.overlay.plist` | Built & verified in `macos-latest` CI matrix & Release workflow; live desktop testing pending. |
+| Windows | Tauri v2 native overlay + System Tray + `%APPDATA%\...\Startup\AgentBell.vbs` | Built & verified in `windows-latest` CI matrix & Release workflow; live desktop testing pending. |
 
 ## Architecture Decision Records (ADRs)
 

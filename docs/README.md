@@ -28,3 +28,4 @@ Trivial changes (typos, single-file non-security bug fixes) may fast-track direc
 - [Core MVP (Protocol, CLI, Animated Overlay)](specs/core-mvp/01-spec.md) — **Verified (Linux MVP)** (Loopback event API, `agentbell` CLI, Tauri v2 floating bell overlay for Linux-first cross-platform use).
 - [Smart Overlay Modes](specs/smart-overlay-modes/01-spec.md) — **Verified** (Dynamic Island `smart` / `always_on` / `notify_only` modes, native window show/hide & dynamic sizing, `agentbell show`).
 - [WhatsApp-Style Toast & Standalone Settings](specs/toast-and-settings/01-spec.md) — **Verified** (Clean auto-hiding toast with hover pause, separate Settings window via `agentbell settings`, persistent `~/.config/agentbell/settings.json`).
+- [Cross-Platform Autostart, CI Matrix & Release](specs/cross-platform-release/01-spec.md) — **Verified** (Linux/macOS/Windows login autostart, 3-OS GitHub Actions CI matrix, tag-triggered Release archives + SHA-256 checksums).

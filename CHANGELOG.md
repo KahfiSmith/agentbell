@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Cross-platform login autostart for Linux (`.desktop`), macOS (`LaunchAgent` `.plist`), and Windows (silent Startup `.vbs`).
+- 3-OS GitHub Actions CI matrix (`ubuntu-latest`, `macos-latest`, `windows-latest`) and tag-triggered Draft Release workflow (`.github/workflows/release.yml`) with SHA-256 checksums.
 - Linux XDG autostart support (`~/.config/autostart/agentbell.desktop`), Settings toggle (`Jalankan saat startup`), and `scripts/install-linux.sh` release installer.
 - Clean WhatsApp-style single-shot toast notification (auto-hides after 4s with hover pause and progress bar) separated from a standalone **AgentBell Settings** window (`agentbell settings` / `POST /v1/settings`) persisted to `~/.config/agentbell/settings.json`.
 

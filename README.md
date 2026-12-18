@@ -4,6 +4,24 @@ Animated floating overlay and lightweight CLI companion that rings when your ter
 
 Designed to work across AI CLIs (**Antigravity CLI**, **Claude Code**, **Gemini CLI**, **Codex**, **OpenCode**, or any terminal command via `agentbell wrap`) with a **Linux-first** MVP and a cross-platform **Tauri v2 + Rust** architecture.
 
+## Supported AI CLIs & Integration Tiers
+
+`agentbell` works with **any** terminal AI agent or CLI tool through three integration tiers:
+
+1. **One-Command Auto-Setup (`agentbell setup`) — Per-Prompt Alerts**
+   - **Antigravity CLI** — installed as an isolated plugin (`~/.gemini/config/plugins/agentbell/`) with `--cli-only` so it never duplicates notifications when using Antigravity Desktop or IDE.
+   - **Claude Code** — safely merged into `~/.claude/settings.json` (`Stop` → finished, `Notification` → input needed) with automatic timestamped backups.
+
+2. **Custom Hook / Direct Local API (`agentbell emit` or `POST http://127.0.0.1:47821/v1/events`)**
+   - Any hook-capable AI CLI (**Gemini CLI**, **OpenCode**, **Codex**, editor plugins, or `tmux` hooks) can trigger alerts directly without waiting for a built-in adapter:
+     ```bash
+     agentbell emit --agent gemini --state done --message "Prompt finished"
+     ```
+
+3. **Universal Command Wrapper (`agentbell wrap -- <command>`)**
+   - Wraps any non-interactive CLI or long-running terminal command (`cargo build`, `npm test`, `docker build`, deploy scripts, etc.) and emits `running` on start and `done`/`error` on exit.
+   - *Note:* `agentbell wrap` detects completion when the wrapped process exits. For interactive REPL-style AI CLIs that stay open between prompts, use a lifecycle hook (`agentbell setup` or `agentbell emit`) for per-prompt notifications.
+
 ## Architecture Overview
 
 ```text

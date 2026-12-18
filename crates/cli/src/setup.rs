@@ -3,6 +3,7 @@ use serde_json::{json, Map, Value};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum SetupTarget {
@@ -184,7 +185,11 @@ fn apply_to_file(target: ConcreteTarget, path: &Path, uninstall: bool) -> Result
     }
 
     if path.exists() {
-        let backup = path.with_extension("json.agentbell.bak");
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let backup = path.with_extension(format!("json.{ts}.agentbell.bak"));
         fs::copy(path, &backup)
             .map_err(|e| format!("backup {} -> {}: {e}", path.display(), backup.display()))?;
     }
@@ -208,14 +213,14 @@ fn merge_antigravity_hook(root: &mut Value) -> Result<(), String> {
             "PreInvocation": [
                 {
                     "type": "command",
-                    "command": "agentbell emit --cli-only --agent antigravity --session antigravity --state running --message 'Generating...' && echo '{}'",
+                    "command": "agentbell emit --cli-only --agent antigravity --session antigravity --state running --message \"Generating...\" && echo {}",
                     "timeout": 5
                 }
             ],
             "Stop": [
                 {
                     "type": "command",
-                    "command": "agentbell emit --cli-only --agent antigravity --session antigravity --state done --message 'Prompt finished' && echo '{}'",
+                    "command": "agentbell emit --cli-only --agent antigravity --session antigravity --state done --message \"Prompt finished\" && echo {}",
                     "timeout": 5
                 }
             ]
@@ -234,9 +239,9 @@ fn remove_antigravity_hook(root: &mut Value) -> Result<(), String> {
 }
 
 const CLAUDE_DONE_CMD: &str =
-    "agentbell emit --agent claude --session \"claude-$PPID\" --state done --message 'Prompt finished'";
+    "agentbell emit --agent claude --session \"claude-$PPID\" --state done --message \"Prompt finished\"";
 const CLAUDE_INPUT_CMD: &str =
-    "agentbell emit --agent claude --session \"claude-$PPID\" --state needs_input --message 'Awaiting input'";
+    "agentbell emit --agent claude --session \"claude-$PPID\" --state needs_input --message \"Awaiting input\"";
 
 fn is_agentbell_claude_entry(entry: &Value) -> bool {
     entry

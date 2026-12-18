@@ -55,33 +55,6 @@ impl AppSettings {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum OverlayMode {
-    #[default]
-    Smart,
-    AlwaysOn,
-    NotifyOnly,
-}
-
-impl OverlayMode {
-    pub fn should_show(self, sessions: &[SessionSnapshot]) -> bool {
-        match self {
-            Self::AlwaysOn => true,
-            Self::Smart => !sessions.is_empty(),
-            Self::NotifyOnly => sessions.iter().any(|s| s.state.is_attention()),
-        }
-    }
-
-    pub fn is_compact(self, sessions: &[SessionSnapshot]) -> bool {
-        if sessions.is_empty() {
-            return true;
-        }
-        let has_attention = sessions.iter().any(|s| s.state.is_attention());
-        !has_attention
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentState {
@@ -89,12 +62,6 @@ pub enum AgentState {
     NeedsInput,
     Done,
     Error,
-}
-
-impl AgentState {
-    pub fn is_attention(self) -> bool {
-        matches!(self, Self::NeedsInput | Self::Done | Self::Error)
-    }
 }
 
 impl fmt::Display for AgentState {
@@ -278,34 +245,17 @@ mod tests {
     }
 
     #[test]
-    fn evaluates_overlay_mode_visibility_and_compactness() {
-        let running = vec![SessionSnapshot {
-            session_id: "s1".into(),
-            agent: "antigravity".into(),
-            state: AgentState::Running,
-            label: None,
-            message: None,
-            updated_at_ms: 1,
-        }];
-        let done = vec![SessionSnapshot {
-            session_id: "s1".into(),
-            agent: "antigravity".into(),
-            state: AgentState::Done,
-            label: None,
-            message: None,
-            updated_at_ms: 2,
-        }];
+    fn evaluates_app_settings_pop_rules() {
+        let defaults = AppSettings::default();
+        assert!(!defaults.should_pop_for(AgentState::Running));
+        assert!(defaults.should_pop_for(AgentState::Done));
+        assert!(defaults.should_pop_for(AgentState::NeedsInput));
+        assert!(defaults.should_pop_for(AgentState::Error));
 
-        assert!(!OverlayMode::Smart.should_show(&[]));
-        assert!(OverlayMode::Smart.should_show(&running));
-        assert!(OverlayMode::Smart.is_compact(&running));
-        assert!(!OverlayMode::Smart.is_compact(&done));
-
-        assert!(!OverlayMode::NotifyOnly.should_show(&[]));
-        assert!(!OverlayMode::NotifyOnly.should_show(&running));
-        assert!(OverlayMode::NotifyOnly.should_show(&done));
-
-        assert!(OverlayMode::AlwaysOn.should_show(&[]));
-        assert!(OverlayMode::AlwaysOn.is_compact(&[]));
+        let with_running = AppSettings {
+            show_running: true,
+            ..AppSettings::default()
+        };
+        assert!(with_running.should_pop_for(AgentState::Running));
     }
 }

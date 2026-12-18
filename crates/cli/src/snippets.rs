@@ -17,14 +17,14 @@ pub fn render_snippet(target: HookTarget) -> &'static str {
     "PreInvocation": [
       {
         "type": "command",
-        "command": "agentbell emit --cli-only --agent antigravity --session antigravity --state running --message 'Generating...' && echo '{}'",
+        "command": "agentbell emit --cli-only --agent antigravity --session antigravity --state running --message \"Generating...\" && echo {}",
         "timeout": 5
       }
     ],
     "Stop": [
       {
         "type": "command",
-        "command": "agentbell emit --cli-only --agent antigravity --session antigravity --state done --message 'Prompt finished' && echo '{}'",
+        "command": "agentbell emit --cli-only --agent antigravity --session antigravity --state done --message \"Prompt finished\" && echo {}",
         "timeout": 5
       }
     ]

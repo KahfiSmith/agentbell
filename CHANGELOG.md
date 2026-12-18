@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Clean WhatsApp-style single-shot toast notification (auto-hides after 4s with hover pause and progress bar) separated from a standalone **AgentBell Settings** window (`agentbell settings` / `POST /v1/settings`) persisted to `~/.config/agentbell/settings.json`.
 
 ### Fixed
+- Use cross-platform double-quoted hook commands (compatible with both Unix `sh -c` and Windows `cmd /c`) and timestamped `.agentbell.bak` backups in `agentbell setup`.
 - Reject cross-origin browser requests (`Origin` header) and non-loopback `Host` headers on the local HTTP server (`403 Forbidden`) to prevent CSRF/DNS rebinding.
 - Add single-instance guard in `agentbell-overlay` so launching a second instance opens the existing Settings window and exits cleanly without creating a duplicate tray icon.
 - Reset stuck toast hover state when starting/canceling auto-hide timers so subsequent notifications always auto-hide reliably.

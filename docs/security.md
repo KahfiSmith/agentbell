@@ -21,7 +21,7 @@
 
 4. **Safe Dotfile & Hook Handling**
    - `agentbell hook-snippet` is read-only and prints configuration for the user to inspect.
-   - Any future `agentbell setup` auto-installer MUST ask for explicit confirmation and write a timestamped backup before modifying external CLI configs.
+   - `agentbell setup` asks for explicit confirmation (unless `--yes` is passed), supports `--dry-run`, installs Antigravity as an isolated plugin, and writes a timestamped `.agentbell.bak` backup before modifying any existing config file.
 
 5. **Offline & Zero Telemetry**
    - `agentbell` makes zero outbound network requests.

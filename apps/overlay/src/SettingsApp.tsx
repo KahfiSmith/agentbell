@@ -2,12 +2,14 @@ import { useEffect, useState, type ChangeEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { CartoonStage } from "./CartoonStage";
+import { playStateChime } from "./sound";
 import type {
   AgentState,
   AppSettings,
   BuiltinTheme,
   CustomMediaMap,
   OverlayPosition,
+  SoundPreset,
   VisualState,
 } from "./types";
 
@@ -19,8 +21,17 @@ const DEFAULT_SETTINGS: AppSettings = {
   show_running: false,
   position: "top_center",
   muted: false,
+  sound_preset: "soft_bell",
+  volume: 80,
   theme: "bell_buddy",
 };
+
+const SOUND_PRESET_OPTIONS: { value: SoundPreset; label: string }[] = [
+  { value: "soft_bell", label: "Soft Bell" },
+  { value: "classic_ding", label: "Classic Ding" },
+  { value: "arcade_pop", label: "Arcade Pop" },
+  { value: "subtle_tick", label: "Subtle Tick" },
+];
 
 const DURATION_OPTIONS: { value: number; label: string }[] = [
   { value: 3, label: "3s" },
@@ -257,6 +268,48 @@ export function SettingsApp() {
           </button>
         </div>
 
+        {!settings.muted && (
+          <>
+            <div className="field">
+              <span className="field-label">Chime sound</span>
+              <div className="seg-group">
+                {SOUND_PRESET_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className={`seg-btn ${settings.sound_preset === opt.value ? "seg-btn--on" : ""}`}
+                    onClick={() => {
+                      void save({ sound_preset: opt.value });
+                      playStateChime("done", opt.value, settings.volume);
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="field">
+              <div className="slider-head">
+                <span className="field-label">Volume</span>
+                <span className="slider-val">{settings.volume}%</span>
+              </div>
+              <input
+                type="range"
+                className="volume-slider"
+                min={10}
+                max={100}
+                step={5}
+                value={settings.volume}
+                onChange={(e) => void save({ volume: Number(e.target.value) })}
+                onMouseUp={() =>
+                  playStateChime("done", settings.sound_preset, settings.volume)
+                }
+              />
+            </div>
+          </>
+        )}
+
         <div className="toggle-row">
           <div>
             <span className="toggle-title">Start on login</span>
@@ -302,16 +355,30 @@ export function SettingsApp() {
 
         <div className="slot-grid">
           {CUSTOM_SLOTS.map(({ key, label }) => {
-            const hasCustom = Boolean(customMedia.slots[key]);
+            const customSrc = customMedia.slots[key];
+            const hasCustom = Boolean(customSrc);
             return (
               <div key={key} className="slot-item">
-                <span className="slot-name">{label}</span>
+                <div className="slot-left">
+                  <div className="slot-thumb">
+                    <CartoonStage
+                      state={key}
+                      theme={settings.theme}
+                      customSrc={customSrc}
+                      poked={false}
+                      onPoke={() => {
+                        if (key !== "idle") handleTest(key);
+                      }}
+                    />
+                  </div>
+                  <span className="slot-name">{label}</span>
+                </div>
                 <div className="slot-btns">
                   <label className="upload-btn">
-                    {hasCustom ? "Change GIF" : "Pick GIF"}
+                    {hasCustom ? "Change" : "Pick Media"}
                     <input
                       type="file"
-                      accept="image/gif,image/webp,image/png,image/apng"
+                      accept="image/gif,image/webp,image/png,image/apng,image/jpeg"
                       onChange={(e) => void handleUploadGif(key, e)}
                     />
                   </label>

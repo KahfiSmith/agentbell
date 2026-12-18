@@ -402,9 +402,44 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 7px 10px;
+  padding: 6px 10px;
   border-radius: 10px;
   background: #141824;
+}
+
+.slot-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.slot-thumb .mascot-stage {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+}
+
+.slot-thumb .cartoon-svg {
+  width: 28px;
+  height: 28px;
+}
+
+.slider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.slider-val {
+  font-size: 11px;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+}
+
+.volume-slider {
+  width: 100%;
+  accent-color: #10b981;
+  cursor: pointer;
 }
 
 .slot-name {

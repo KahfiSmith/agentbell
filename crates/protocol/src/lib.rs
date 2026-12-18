@@ -30,6 +30,10 @@ pub struct AppSettings {
     pub position: OverlayPosition,
     /// Mute synthesized chime sounds
     pub muted: bool,
+    /// Chime sound preset (`soft_bell`, `classic_ding`, `arcade_pop`, `subtle_tick`)
+    pub sound_preset: String,
+    /// Chime volume percentage (10..=100)
+    pub volume: u8,
     /// Built-in cartoon theme (`bell_buddy` or `mochi_cat`)
     pub theme: String,
 }
@@ -41,6 +45,8 @@ impl Default for AppSettings {
             show_running: false,
             position: OverlayPosition::TopCenter,
             muted: false,
+            sound_preset: "soft_bell".to_string(),
+            volume: 80,
             theme: "bell_buddy".to_string(),
         }
     }

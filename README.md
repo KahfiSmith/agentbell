@@ -8,26 +8,27 @@ Designed to work across AI CLIs (**Antigravity CLI**, **Claude Code**, **Gemini 
 
 ```text
 Terminal AI CLI (Antigravity / Claude Code / Gemini / wrap)
-  -> agentbell CLI (hook or wrapper)
+  -> agentbell CLI (`emit --cli-only`, `wrap`, `setup`, `settings`)
      -> Local HTTP API (127.0.0.1:47821)
-        -> Tauri v2 Overlay Daemon (Rust)
-           -> Animated Floating Pill UI (React + CSS + Web Audio chime)
+        -> Tauri v2 Background Daemon + System Tray (Rust)
+           -> Rounded Toast Notification (`ToastApp`) + Standalone Settings (`SettingsApp`)
+              (Built-in Cartoon Buddies or Custom GIF/WebP/PNG + Web Audio chime)
 ```
 
 ## Workspace Layout
 
-- `crates/protocol` — Shared event types, state machine (`running`, `needs_input`, `done`, `error`), validation, and constants.
-- `crates/cli` — Fast, zero-bloat Rust CLI binary (`agentbell`) for emitting events, wrapping commands, and printing hook snippets.
-- `apps/overlay` — Cross-platform Tauri v2 floating overlay app (React + TypeScript frontend, Rust daemon + local HTTP server).
+- `crates/protocol` — Shared event types (`AgentState`, `AgentEvent`, `AppSettings`, `OverlayPosition`), validation, and constants.
+- `crates/cli` — Fast Rust CLI binary (`agentbell`) with `emit` (`--cli-only`), `status`, `dismiss`, `wrap`, `show`, `settings`, `setup`, and `hook-snippet`.
+- `apps/overlay` — Cross-platform Tauri v2 background app with System Tray menu, rounded WhatsApp-style toast, standalone Settings window, custom GIF/WebP/PNG storage, and Linux/macOS/Windows login autostart.
 - `docs/` — Architecture, protocol, CLI adapters, security rules, ADRs, and Spec-Driven Development records.
-- `scripts/` — Linux launcher (`run-linux.sh`) and verification harness (`check-docs.mjs`).
+- `scripts/` — Linux launcher (`run-linux.sh`), Linux release installer + autostart (`install-linux.sh`), and doc checker (`check-docs.mjs`).
 
 ## Quick Start (Linux)
 
 ### Prerequisites
 - Rust toolchain (`rustc`, `cargo`)
 - Node.js + Bun (`bun`)
-- Linux GTK3 + WebKit2GTK 4.1 (`webkit2gtk-4.1`, `gtk+-3.0`, `libsoup-3.0`)
+- Linux GTK3 + WebKit2GTK 4.1 + AppIndicator (`webkit2gtk-4.1`, `gtk+-3.0`, `libsoup-3.0`, `libayatana-appindicator3`)
 
 ### 1. Install frontend dependencies & build
 ```bash
@@ -73,6 +74,15 @@ Or print copy-pasteable hook snippets manually:
 agentbell hook-snippet antigravity
 agentbell hook-snippet claude
 agentbell hook-snippet gemini
+```
+
+## Releasing (Linux, macOS, Windows)
+
+Pushing a version tag (for example `v0.1.0`) triggers [release.yml](.github/workflows/release.yml), which builds `agentbell` + `agentbell-overlay` for `linux-x86_64`, `macos-arm64`, and `windows-x86_64`, generates `SHA256SUMS.txt`, and creates a Draft GitHub Release ready for review.
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
 ```
 
 ## Verification Commands

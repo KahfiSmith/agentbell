@@ -7,12 +7,12 @@
 
 ## Agent States
 
-| State | Meaning | Overlay Visual | Audio |
+| State | Meaning | Toast Visual (Built-in Cartoon or Custom GIF) | Audio |
 |---|---|---|---|
-| `running` | Agent is actively generating or running tools | Blue pulsing bell + soft orbit ring | Silent |
-| `needs_input` | Agent paused waiting for user approval or answer | Amber bouncing bell + urgent pulse | Soft attention chime |
-| `done` | Prompt turn completed | Emerald ringing bell + glow burst | Pleasant completion chime |
-| `error` | Command or prompt failed | Red shaking bell | Low error tone |
+| `running` | Agent is actively generating or running tools (opt-in via `show_running`) | Sky-blue border + bobbing cartoon / custom `running` GIF | Silent |
+| `needs_input` | Agent paused waiting for user approval or answer | Amber border + hopping cartoon / custom `needs_input` GIF + countdown bar | Soft attention chime |
+| `done` | Prompt turn completed | Emerald border + celebrating cartoon / custom `done` GIF + countdown bar | Pleasant completion chime |
+| `error` | Command or prompt failed | Rose-red border + shaking cartoon / custom `error` GIF + countdown bar | Low error tone |
 
 ## Endpoints
 
@@ -95,10 +95,14 @@ Response (`200 OK`):
 }
 ```
 
-## Overlay Visibility Modes (`OverlayMode`)
+## Persistent Settings (`~/.config/agentbell/settings.json`)
 
-| Mode | Idle | `running` | `needs_input` / `done` / `error` |
-|---|---|---|---|
-| `smart` (default) | Hidden | Compact mini pill | Expanded ringing pill (stays pinned until dismissed) |
-| `always_on` | Compact pill | Compact mini pill | Expanded ringing pill |
-| `notify_only` | Hidden | Hidden | Expanded ringing pill (stays pinned until dismissed) |
+Configured via the standalone **AgentBell Settings** window (System Tray → *Open Settings* or `agentbell settings`):
+
+| Field | Default | Description |
+|---|---|---|
+| `auto_hide_secs` | `4` | Seconds before the toast auto-hides (`3`, `4`, `7`, or `0` = stay pinned). Pauses while hovered. |
+| `show_running` | `false` | When `false`, pop-up appears only on `done`, `needs_input`, or `error` (WhatsApp-style single alert). |
+| `position` | `top_center` | Screen placement: `top_center`, `top_right`, or `bottom_right`. |
+| `muted` | `false` | Silence synthesized Web Audio chimes. |
+| `theme` | `bell_buddy` | Built-in cartoon buddy (`bell_buddy` or `mochi_cat`); overridden per state by any file in `~/.config/agentbell/custom/`. |

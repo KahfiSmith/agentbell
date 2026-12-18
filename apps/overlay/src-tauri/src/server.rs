@@ -33,6 +33,31 @@ pub fn spawn_http_server(
     Ok(())
 }
 
+fn is_loopback_host(host: &str) -> bool {
+    let trimmed = host.trim().to_ascii_lowercase();
+    let without_port = if let Some(rest) = trimmed.strip_prefix("[::1]") {
+        if rest.is_empty() || rest.starts_with(':') {
+            return true;
+        }
+        return false;
+    } else {
+        trimmed.split(':').next().unwrap_or("")
+    };
+    matches!(without_port, "127.0.0.1" | "localhost")
+}
+
+fn validate_local_request(request: &Request) -> Result<(), &'static str> {
+    for header in request.headers() {
+        if header.field.equiv("Origin") {
+            return Err("cross-origin browser requests are not allowed");
+        }
+        if header.field.equiv("Host") && !is_loopback_host(header.value.as_str()) {
+            return Err("invalid Host header; loopback only");
+        }
+    }
+    Ok(())
+}
+
 fn handle_request(
     mut request: Request,
     store: &SessionStore,
@@ -40,6 +65,11 @@ fn handle_request(
     on_show: &OnShowCallback,
     on_settings: &OnSettingsCallback,
 ) {
+    if let Err(msg) = validate_local_request(&request) {
+        respond_error(request, 403, msg);
+        return;
+    }
+
     let method = request.method().clone();
     let url_path = request.url().split('?').next().unwrap_or("/").to_string();
 
@@ -237,5 +267,18 @@ mod tests {
         let del_resp = raw_http(port, &del_req);
         assert!(del_resp.starts_with("HTTP/1.1 200"));
         assert_eq!(store.len(), 0);
+
+        let csrf_req = format!(
+            "POST /v1/events HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: https://evil.example\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let csrf_resp = raw_http(port, &csrf_req);
+        assert!(csrf_resp.starts_with("HTTP/1.1 403"), "expected 403, got: {csrf_resp}");
+
+        let rebind_req = format!(
+            "GET /v1/health HTTP/1.1\r\nHost: evil.example:{port}\r\nConnection: close\r\n\r\n"
+        );
+        let rebind_resp = raw_http(port, &rebind_req);
+        assert!(rebind_resp.starts_with("HTTP/1.1 403"), "expected 403, got: {rebind_resp}");
     }
 }

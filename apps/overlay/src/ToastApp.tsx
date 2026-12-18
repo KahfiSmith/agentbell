@@ -127,6 +127,7 @@ export function ToastApp() {
   };
 
   const handleDismiss = () => {
+    setHovered(false);
     if (isTauriRuntime()) {
       void invoke("hide_overlay");
     }
@@ -141,6 +142,8 @@ export function ToastApp() {
   return (
     <main
       className={`toast toast--${state}`}
+      title="Click to dismiss"
+      onClick={handleDismiss}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
     >
@@ -166,7 +169,10 @@ export function ToastApp() {
           type="button"
           className="toast-close"
           title="Dismiss"
-          onClick={handleDismiss}
+          onClick={(e) => {
+            e.stopPropagation();
+            handleDismiss();
+          }}
         >
           <svg
             viewBox="0 0 24 24"

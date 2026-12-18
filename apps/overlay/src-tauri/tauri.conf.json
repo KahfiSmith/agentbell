@@ -25,19 +25,6 @@
         "shadow": false,
         "focus": false,
         "visible": false
-      },
-      {
-        "label": "settings",
-        "title": "AgentBell Settings",
-        "width": 460,
-        "height": 560,
-        "resizable": false,
-        "decorations": true,
-        "transparent": false,
-        "alwaysOnTop": false,
-        "skipTaskbar": false,
-        "center": true,
-        "visible": false
       }
     ],
     "security": {

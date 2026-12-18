@@ -1,3 +1,4 @@
+mod autostart;
 mod media;
 mod server;
 mod settings;
@@ -66,6 +67,9 @@ struct ToastTimer {
 impl ToastTimer {
     fn schedule_hide(&self, app: tauri::AppHandle, secs: u64) {
         let gen = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        // Reset hover state whenever a fresh timer starts so a previously hidden
+        // window (which never received mouseleave) cannot freeze auto-hide.
+        self.hovered.store(false, Ordering::SeqCst);
         if secs == 0 {
             return;
         }
@@ -84,6 +88,7 @@ impl ToastTimer {
                 }
             }
             if gen_ref.load(Ordering::SeqCst) == gen {
+                hovered_ref.store(false, Ordering::SeqCst);
                 if let Some(win) = app.get_webview_window("overlay") {
                     let _ = win.hide();
                 }
@@ -93,6 +98,7 @@ impl ToastTimer {
 
     fn cancel(&self) {
         self.generation.fetch_add(1, Ordering::SeqCst);
+        self.hovered.store(false, Ordering::SeqCst);
     }
 
     fn set_hovered(&self, hovered: bool) {
@@ -156,9 +162,15 @@ fn show_toast(
 
 fn open_settings_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("settings") {
+        let _ = window.center();
         let _ = window.show();
         let _ = window.unminimize();
+        // Briefly toggle always-on-top so GNOME Mutter raises the window
+        // to the foreground even on the second/subsequent open.
+        let _ = window.set_always_on_top(true);
+        let _ = window.center();
         let _ = window.set_focus();
+        let _ = window.set_always_on_top(false);
     }
 }
 
@@ -232,6 +244,16 @@ fn test_notification(
     });
     let settings = settings_store.get();
     show_toast(&app, snapshot, &settings, &timer);
+}
+
+#[tauri::command]
+fn get_autostart() -> bool {
+    autostart::is_enabled()
+}
+
+#[tauri::command]
+fn set_autostart(enabled: bool) -> Result<bool, String> {
+    autostart::set_enabled(enabled)
 }
 
 #[tauri::command]
@@ -392,6 +414,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_settings,
             update_settings,
+            get_autostart,
+            set_autostart,
             set_hover,
             hide_overlay,
             open_settings,

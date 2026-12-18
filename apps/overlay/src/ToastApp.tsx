@@ -29,13 +29,13 @@ function isTauriRuntime(): boolean {
 function stateTitle(state: VisualState): string {
   switch (state) {
     case "done":
-      return "Prompt selesai!";
+      return "Prompt finished";
     case "needs_input":
-      return "Butuh jawabanmu";
+      return "Input needed";
     case "running":
-      return "Sedang generate...";
+      return "Generating...";
     case "error":
-      return "Ada error";
+      return "Action failed";
     case "idle":
       return "AgentBell";
   }
@@ -69,6 +69,7 @@ export function ToastApp() {
     void listen<SessionSnapshot>(TOAST_EVENT, (event) => {
       const next = event.payload;
       setToast(next);
+      setHovered(false);
       setToastKey((k) => k + 1);
       if (
         !settingsRef.current.muted &&
@@ -158,7 +159,7 @@ export function ToastApp() {
         <button
           type="button"
           className="toast-close"
-          title="Tutup"
+          title="Dismiss"
           onClick={handleDismiss}
         >
           <svg

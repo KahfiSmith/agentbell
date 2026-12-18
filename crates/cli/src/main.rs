@@ -6,6 +6,7 @@ use agentbell_protocol::{resolve_port, AgentEvent, AgentState};
 use clap::{Parser, Subcommand, ValueEnum};
 use setup::{SetupOptions, SetupTarget};
 use snippets::HookTarget;
+use std::io::{IsTerminal, Read};
 use std::path::Path;
 use std::process::{Command, ExitCode};
 
@@ -70,6 +71,10 @@ enum Commands {
         /// Exit with non-zero code if the overlay daemon is not running
         #[arg(long)]
         strict: bool,
+
+        /// Skip emitting when hook stdin indicates a Desktop/IDE host (e.g. Antigravity Desktop/IDE)
+        #[arg(long)]
+        cli_only: bool,
     },
 
     /// List active sessions currently displayed on the overlay
@@ -153,6 +158,36 @@ fn default_session_id(agent: &str) -> String {
     format!("{agent}-{sanitized}")
 }
 
+fn is_desktop_or_ide_hook_payload(raw_stdin: &str) -> bool {
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(raw_stdin) else {
+        return false;
+    };
+    for key in ["transcriptPath", "artifactDirectoryPath"] {
+        if let Some(path) = val.get(key).and_then(|v| v.as_str()) {
+            let normalized = path.replace('\\', "/");
+            if normalized.contains("/antigravity-cli/") {
+                return false;
+            }
+            if normalized.contains("/antigravity/") || normalized.contains("/antigravity-ide/") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn should_skip_for_cli_only() -> bool {
+    let stdin = std::io::stdin();
+    if stdin.is_terminal() {
+        return false;
+    }
+    let mut buf = String::new();
+    if stdin.lock().take(16 * 1024).read_to_string(&mut buf).is_err() {
+        return false;
+    }
+    is_desktop_or_ide_hook_payload(&buf)
+}
+
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let port = cli.port.unwrap_or_else(resolve_port);
@@ -165,7 +200,11 @@ fn main() -> ExitCode {
             label,
             message,
             strict,
+            cli_only,
         } => {
+            if cli_only && should_skip_for_cli_only() {
+                return ExitCode::SUCCESS;
+            }
             let session_id = session.unwrap_or_else(|| default_session_id(&agent));
             let event = AgentEvent {
                 session_id,
@@ -329,5 +368,22 @@ fn main() -> ExitCode {
             println!("{}", snippets::render_snippet(target));
             ExitCode::SUCCESS
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cli_only_allows_antigravity_cli_and_skips_desktop_or_ide() {
+        let cli_payload = r#"{"transcriptPath":"/home/u/.gemini/antigravity-cli/brain/1/transcript.jsonl"}"#;
+        let desktop_payload = r#"{"transcriptPath":"/home/u/.gemini/antigravity/brain/1/transcript.jsonl"}"#;
+        let ide_payload = r#"{"artifactDirectoryPath":"/home/u/.gemini/antigravity-ide/brain/1"}"#;
+
+        assert!(!is_desktop_or_ide_hook_payload(cli_payload));
+        assert!(is_desktop_or_ide_hook_payload(desktop_payload));
+        assert!(is_desktop_or_ide_hook_payload(ide_payload));
+        assert!(!is_desktop_or_ide_hook_payload(""));
     }
 }

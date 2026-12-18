@@ -23,22 +23,22 @@ const DEFAULT_SETTINGS: AppSettings = {
 };
 
 const DURATION_OPTIONS: { value: number; label: string }[] = [
-  { value: 3, label: "3 detik" },
-  { value: 4, label: "4 detik" },
-  { value: 7, label: "7 detik" },
-  { value: 0, label: "Tetap nempel" },
+  { value: 3, label: "3s" },
+  { value: 4, label: "4s" },
+  { value: 7, label: "7s" },
+  { value: 0, label: "Stay pinned" },
 ];
 
 const POSITION_OPTIONS: { value: OverlayPosition; label: string }[] = [
-  { value: "top_center", label: "Atas Tengah" },
-  { value: "top_right", label: "Kanan Atas" },
-  { value: "bottom_right", label: "Kanan Bawah" },
+  { value: "top_center", label: "Top Center" },
+  { value: "top_right", label: "Top Right" },
+  { value: "bottom_right", label: "Bottom Right" },
 ];
 
 const CUSTOM_SLOTS: { key: VisualState; label: string }[] = [
-  { key: "done", label: "Selesai (Done)" },
-  { key: "needs_input", label: "Butuh Input" },
-  { key: "running", label: "Lagi Generate" },
+  { key: "done", label: "Finished" },
+  { key: "needs_input", label: "Input Needed" },
+  { key: "running", label: "Generating" },
   { key: "error", label: "Error" },
 ];
 
@@ -52,6 +52,7 @@ export function SettingsApp() {
     dir: "~/.config/agentbell/custom",
     slots: {},
   });
+  const [autostart, setAutostart] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -61,6 +62,7 @@ export function SettingsApp() {
     let unlistenMedia: (() => void) | undefined;
 
     void invoke<AppSettings>("get_settings").then(setSettings);
+    void invoke<boolean>("get_autostart").then(setAutostart).catch(() => {});
     void invoke<CustomMediaMap>("get_custom_media")
       .then(setCustomMedia)
       .catch(() => {});
@@ -96,6 +98,26 @@ export function SettingsApp() {
     }
   };
 
+  const handleToggleAutostart = async () => {
+    const next = !autostart;
+    setStatusMsg(null);
+    if (!isTauriRuntime()) {
+      setAutostart(next);
+      return;
+    }
+    try {
+      const saved = await invoke<boolean>("set_autostart", { enabled: next });
+      setAutostart(saved);
+      setStatusMsg(
+        saved
+          ? "Autostart enabled — AgentBell will launch on login."
+          : "Autostart disabled.",
+      );
+    } catch (err) {
+      setStatusMsg(String(err));
+    }
+  };
+
   const handleTest = (state: AgentState) => {
     if (isTauriRuntime()) {
       void invoke("test_notification", { state });
@@ -122,7 +144,7 @@ export function SettingsApp() {
           bytes,
         });
         setCustomMedia(updated);
-        setStatusMsg(`GIF custom untuk "${slot}" tersimpan!`);
+        setStatusMsg(`Custom GIF saved for "${slot}".`);
       }
     } catch (err) {
       setStatusMsg(String(err));
@@ -154,7 +176,7 @@ export function SettingsApp() {
           />
           <div>
             <h1>AgentBell Settings</h1>
-            <p>Atur notifikasi pop-up, posisi layar, suara, & GIF custom.</p>
+            <p>Configure pop-up alerts, screen position, sound, and custom GIFs.</p>
           </div>
         </div>
         <button
@@ -162,15 +184,15 @@ export function SettingsApp() {
           className="primary-btn"
           onClick={() => handleTest("done")}
         >
-          Tes Notif
+          Test Alert
         </button>
       </header>
 
       <section className="settings-section">
-        <h2>Notifikasi Pop-up</h2>
+        <h2>Pop-up Notifications</h2>
 
         <div className="field">
-          <span className="field-label">Durasi tampil (ala WhatsApp)</span>
+          <span className="field-label">Display duration</span>
           <div className="seg-group">
             {DURATION_OPTIONS.map((opt) => (
               <button
@@ -186,7 +208,7 @@ export function SettingsApp() {
         </div>
 
         <div className="field">
-          <span className="field-label">Posisi muncul</span>
+          <span className="field-label">Screen position</span>
           <div className="seg-group">
             {POSITION_OPTIONS.map((opt) => (
               <button
@@ -203,9 +225,9 @@ export function SettingsApp() {
 
         <div className="toggle-row">
           <div>
-            <span className="toggle-title">Tampilkan saat sedang generate</span>
+            <span className="toggle-title">Show while generating</span>
             <span className="toggle-sub">
-              Kalau mati, notif hanya muncul sekali pas selesai / butuh input.
+              When off, pop up only when finished or awaiting input.
             </span>
           </div>
           <button
@@ -221,8 +243,8 @@ export function SettingsApp() {
 
         <div className="toggle-row">
           <div>
-            <span className="toggle-title">Bisukan suara chime</span>
-            <span className="toggle-sub">Notif tetap muncul tanpa suara.</span>
+            <span className="toggle-title">Mute chime sound</span>
+            <span className="toggle-sub">Show notifications silently.</span>
           </div>
           <button
             type="button"
@@ -234,13 +256,31 @@ export function SettingsApp() {
             <span className="switch-thumb" />
           </button>
         </div>
+
+        <div className="toggle-row">
+          <div>
+            <span className="toggle-title">Start on login</span>
+            <span className="toggle-sub">
+              Automatically launch AgentBell in the background on startup.
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autostart}
+            className={`switch ${autostart ? "switch--on" : ""}`}
+            onClick={() => void handleToggleAutostart()}
+          >
+            <span className="switch-thumb" />
+          </button>
+        </div>
       </section>
 
       <section className="settings-section">
-        <h2>Karakter Kartun & Custom GIF</h2>
+        <h2>Cartoon Buddy & Custom GIFs</h2>
 
         <div className="field">
-          <span className="field-label">Karakter bawaan</span>
+          <span className="field-label">Built-in buddy</span>
           <div className="seg-group">
             {(
               [
@@ -268,7 +308,7 @@ export function SettingsApp() {
                 <span className="slot-name">{label}</span>
                 <div className="slot-btns">
                   <label className="upload-btn">
-                    {hasCustom ? "Ganti GIF" : "Pilih GIF"}
+                    {hasCustom ? "Change GIF" : "Pick GIF"}
                     <input
                       type="file"
                       accept="image/gif,image/webp,image/png,image/apng"
@@ -279,7 +319,7 @@ export function SettingsApp() {
                     <button
                       type="button"
                       className="reset-btn"
-                      title="Kembalikan ke kartun bawaan"
+                      title="Reset to built-in cartoon"
                       onClick={() => void handleClearSlot(key)}
                     >
                       ×

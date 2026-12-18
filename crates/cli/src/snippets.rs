@@ -11,20 +11,20 @@ pub enum HookTarget {
 pub fn render_snippet(target: HookTarget) -> &'static str {
     match target {
         HookTarget::Antigravity => {
-            r#"// Add to ~/.gemini/config/hooks.json (or run `agentbell setup --target antigravity`):
+            r#"// Add to ~/.gemini/config/plugins/agentbell/hooks.json (or run `agentbell setup --target antigravity`):
 {
   "agentbell": {
     "PreInvocation": [
       {
         "type": "command",
-        "command": "agentbell emit --agent antigravity --session antigravity --state running --message 'Generating...' && echo '{}'",
+        "command": "agentbell emit --cli-only --agent antigravity --session antigravity --state running --message 'Generating...' && echo '{}'",
         "timeout": 5
       }
     ],
     "Stop": [
       {
         "type": "command",
-        "command": "agentbell emit --agent antigravity --session antigravity --state done --message 'Prompt finished' && echo '{}'",
+        "command": "agentbell emit --cli-only --agent antigravity --session antigravity --state done --message 'Prompt finished' && echo '{}'",
         "timeout": 5
       }
     ]

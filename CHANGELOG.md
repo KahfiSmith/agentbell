@@ -8,7 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Linux XDG autostart support (`~/.config/autostart/agentbell.desktop`), Settings toggle (`Jalankan saat startup`), and `scripts/install-linux.sh` release installer.
 - Clean WhatsApp-style single-shot toast notification (auto-hides after 4s with hover pause and progress bar) separated from a standalone **AgentBell Settings** window (`agentbell settings` / `POST /v1/settings`) persisted to `~/.config/agentbell/settings.json`.
+
+### Fixed
+- Reset stuck toast hover state when starting/canceling auto-hide timers so subsequent notifications always auto-hide reliably.
 - One-command `agentbell setup` (auto-detect, safe JSON merge with `.agentbell.bak` backup, `--dry-run`, and `--uninstall`) for Antigravity CLI and Claude Code.
 - Dynamic Island-style Smart Overlay Modes (`smart`, `always_on`, `notify_only`) with native window show/hide, dynamic compact/expanded sizing, `POST /v1/show`, and `agentbell show` CLI command.
 - Initial Rust Cargo workspace (`crates/protocol`, `crates/cli`, `apps/overlay/src-tauri`).

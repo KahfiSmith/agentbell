@@ -36,10 +36,15 @@ bun run ui:build
 cargo build --workspace
 ```
 
-### 2. Run the floating overlay
-On Linux (especially GNOME Wayland), use the launcher script so XWayland handles transparent always-on-top positioning cleanly:
+### 2. Run the floating overlay (or install with autostart)
+On Linux (especially GNOME Wayland), use the launcher script:
 ```bash
 ./scripts/run-linux.sh
+```
+
+Or install optimized release binaries to `~/.local/bin` and enable automatic login startup (`~/.config/autostart/agentbell.desktop`):
+```bash
+./scripts/install-linux.sh
 ```
 
 ### 3. Send test events from any terminal

@@ -208,14 +208,14 @@ fn merge_antigravity_hook(root: &mut Value) -> Result<(), String> {
             "PreInvocation": [
                 {
                     "type": "command",
-                    "command": "agentbell emit --agent antigravity --session antigravity --state running --message 'Generating...' && echo '{}'",
+                    "command": "agentbell emit --cli-only --agent antigravity --session antigravity --state running --message 'Generating...' && echo '{}'",
                     "timeout": 5
                 }
             ],
             "Stop": [
                 {
                     "type": "command",
-                    "command": "agentbell emit --agent antigravity --session antigravity --state done --message 'Prompt finished' && echo '{}'",
+                    "command": "agentbell emit --cli-only --agent antigravity --session antigravity --state done --message 'Prompt finished' && echo '{}'",
                     "timeout": 5
                 }
             ]

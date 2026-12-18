@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Live thumbnail previews in Settings for each notification slot, `.jpg`/`.jpeg` custom media support, 4 synthesized chime presets (`soft_bell`, `classic_ding`, `arcade_pop`, `subtle_tick`), and a volume slider.
 - Cross-platform login autostart for Linux (`.desktop`), macOS (`LaunchAgent` `.plist`), and Windows (silent Startup `.vbs`).
 - 3-OS GitHub Actions CI matrix (`ubuntu-latest`, `macos-latest`, `windows-latest`) and tag-triggered Draft Release workflow (`.github/workflows/release.yml`) with SHA-256 checksums.
 - Linux XDG autostart support (`~/.config/autostart/agentbell.desktop`), Settings toggle (`Jalankan saat startup`), and `scripts/install-linux.sh` release installer.

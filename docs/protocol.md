@@ -105,4 +105,6 @@ Configured via the standalone **AgentBell Settings** window (System Tray → *Op
 | `show_running` | `false` | When `false`, pop-up appears only on `done`, `needs_input`, or `error` (WhatsApp-style single alert). |
 | `position` | `top_center` | Screen placement: `top_center`, `top_right`, or `bottom_right`. |
 | `muted` | `false` | Silence synthesized Web Audio chimes. |
-| `theme` | `bell_buddy` | Built-in cartoon buddy (`bell_buddy` or `mochi_cat`); overridden per state by any file in `~/.config/agentbell/custom/`. |
+| `sound_preset` | `soft_bell` | Synthesized chime preset: `soft_bell`, `classic_ding`, `arcade_pop`, or `subtle_tick`. |
+| `volume` | `80` | Chime volume percentage (`10`–`100`). |
+| `theme` | `bell_buddy` | Built-in cartoon buddy (`bell_buddy` or `mochi_cat`); overridden per state by any `.gif`/`.webp`/`.png`/`.apng`/`.jpg` file in `~/.config/agentbell/custom/`. |

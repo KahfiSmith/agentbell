@@ -19,6 +19,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   show_running: false,
   position: "top_center",
   muted: false,
+  sound_preset: "soft_bell",
+  volume: 80,
   theme: "bell_buddy",
 };
 
@@ -75,7 +77,11 @@ export function ToastApp() {
         !settingsRef.current.muted &&
         (next.state === "done" || next.state === "needs_input" || next.state === "error")
       ) {
-        playStateChime(next.state);
+        playStateChime(
+          next.state,
+          settingsRef.current.sound_preset,
+          settingsRef.current.volume,
+        );
       }
     }).then((fn) => {
       unlistenToast = fn;

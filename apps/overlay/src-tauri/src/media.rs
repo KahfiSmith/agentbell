@@ -10,6 +10,8 @@ const ALLOWED_EXTS: &[(&str, &str)] = &[
     ("webp", "image/webp"),
     ("png", "image/png"),
     ("apng", "image/apng"),
+    ("jpg", "image/jpeg"),
+    ("jpeg", "image/jpeg"),
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -60,7 +62,7 @@ pub fn save_custom_media(state: &str, ext: &str, bytes: &[u8]) -> Result<CustomM
     let ext_lower = ext.trim().trim_start_matches('.').to_ascii_lowercase();
     if !ALLOWED_EXTS.iter().any(|(e, _)| *e == ext_lower) {
         return Err(format!(
-            "unsupported format '{ext_lower}' (use gif, webp, png, or apng)"
+            "unsupported format '{ext_lower}' (use gif, webp, png, apng, or jpg)"
         ));
     }
     if bytes.is_empty() || bytes.len() > MAX_MEDIA_BYTES {

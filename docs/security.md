@@ -14,6 +14,8 @@
    - All `POST /v1/events` payloads are capped at 8 KB and validated through `crates/protocol::AgentEvent::validate()`.
    - Reject malformed JSON (`400 Bad Request`), oversized payloads (`413 Payload Too Large`), and unknown routes (`404 Not Found`).
    - Session store caps maximum retained sessions (default `32`) to prevent unbounded memory growth.
+   - HTTP request handling is capped at 32 concurrent handlers; excess requests receive `503 Service Unavailable`. A stalled body occupies one handler without blocking other requests. `tiny_http` does not expose a body read timeout, so 32 stalled local clients can still exhaust the handler pool until they disconnect.
+   - Settings updates validate allowed values and replace the settings file before publishing the new in-memory state.
 
 3. **Zero Prompt / Secret Capture**
    - Never read, store, or transmit prompt text, model responses, shell history, or environment variables.

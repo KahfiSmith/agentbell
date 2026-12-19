@@ -53,6 +53,25 @@ impl Default for AppSettings {
 }
 
 impl AppSettings {
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if !matches!(self.auto_hide_secs, 0 | 3 | 4 | 7) {
+            return Err("auto_hide_secs must be 0, 3, 4, or 7");
+        }
+        if !(10..=100).contains(&self.volume) {
+            return Err("volume must be between 10 and 100");
+        }
+        if !matches!(
+            self.sound_preset.as_str(),
+            "soft_bell" | "classic_ding" | "arcade_pop" | "subtle_tick"
+        ) {
+            return Err("unsupported sound_preset");
+        }
+        if !matches!(self.theme.as_str(), "bell_buddy" | "mochi_cat") {
+            return Err("unsupported theme");
+        }
+        Ok(())
+    }
+
     pub fn should_pop_for(&self, state: AgentState) -> bool {
         match state {
             AgentState::Running => self.show_running,
@@ -223,7 +242,10 @@ mod tests {
             label: None,
             message: None,
         };
-        assert_eq!(ev.validate(), Err(ValidationError::EmptyField("session_id")));
+        assert_eq!(
+            ev.validate(),
+            Err(ValidationError::EmptyField("session_id"))
+        );
     }
 
     #[test]
@@ -263,5 +285,22 @@ mod tests {
             ..AppSettings::default()
         };
         assert!(with_running.should_pop_for(AgentState::Running));
+    }
+
+    #[test]
+    fn rejects_unsupported_settings() {
+        let mut settings = AppSettings::default();
+        assert!(settings.validate().is_ok());
+        settings.auto_hide_secs = u64::MAX;
+        assert!(settings.validate().is_err());
+        settings.auto_hide_secs = 4;
+        settings.volume = 0;
+        assert!(settings.validate().is_err());
+        settings.volume = 80;
+        settings.sound_preset = "unknown".into();
+        assert!(settings.validate().is_err());
+        settings.sound_preset = "soft_bell".into();
+        settings.theme = "unknown".into();
+        assert!(settings.validate().is_err());
     }
 }

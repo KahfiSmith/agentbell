@@ -13,6 +13,8 @@ import type {
 const TOAST_EVENT = "agentbell://toast";
 const SETTINGS_EVENT = "agentbell://settings";
 const MEDIA_EVENT = "agentbell://media";
+// Keep in sync with MAX_HOVER_PAUSE_MS in src-tauri/src/lib.rs.
+const MAX_HOVER_PAUSE_MS = 8000;
 
 const DEFAULT_SETTINGS: AppSettings = {
   auto_hide_secs: 4,
@@ -54,6 +56,7 @@ export function ToastApp() {
   const [hovered, setHovered] = useState(false);
   const [poked, setPoked] = useState(false);
   const settingsRef = useRef(settings);
+  const hoverTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   settingsRef.current = settings;
 
   useEffect(() => {
@@ -71,6 +74,7 @@ export function ToastApp() {
     void listen<SessionSnapshot>(TOAST_EVENT, (event) => {
       const next = event.payload;
       setToast(next);
+      if (hoverTimeout.current !== null) clearTimeout(hoverTimeout.current);
       setHovered(false);
       setToastKey((k) => k + 1);
       if (
@@ -101,6 +105,7 @@ export function ToastApp() {
     });
 
     return () => {
+      if (hoverTimeout.current !== null) clearTimeout(hoverTimeout.current);
       unlistenToast?.();
       unlistenSettings?.();
       unlistenMedia?.();
@@ -113,13 +118,20 @@ export function ToastApp() {
     settings.auto_hide_secs > 0 && state !== "running" && toast !== null;
 
   const handleMouseEnter = () => {
+    if (hoverTimeout.current !== null) clearTimeout(hoverTimeout.current);
     setHovered(true);
+    hoverTimeout.current = setTimeout(() => {
+      setHovered(false);
+      hoverTimeout.current = null;
+    }, MAX_HOVER_PAUSE_MS);
     if (isTauriRuntime()) {
       void invoke("set_hover", { hovered: true });
     }
   };
 
   const handleMouseLeave = () => {
+    if (hoverTimeout.current !== null) clearTimeout(hoverTimeout.current);
+    hoverTimeout.current = null;
     setHovered(false);
     if (isTauriRuntime()) {
       void invoke("set_hover", { hovered: false });
@@ -127,6 +139,8 @@ export function ToastApp() {
   };
 
   const handleDismiss = () => {
+    if (hoverTimeout.current !== null) clearTimeout(hoverTimeout.current);
+    hoverTimeout.current = null;
     setHovered(false);
     if (isTauriRuntime()) {
       void invoke("hide_overlay");

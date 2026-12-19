@@ -59,7 +59,9 @@ pub fn run_setup(opts: SetupOptions) -> Result<(), String> {
 
     if targets.is_empty() {
         println!("No supported AI CLI config directories detected.");
-        println!("Tip: pass --target antigravity or --target claude, or use `agentbell wrap -- <cmd>`.");
+        println!(
+            "Tip: pass --target antigravity or --target claude, or use `agentbell wrap -- <cmd>`."
+        );
         return Ok(());
     }
 
@@ -71,7 +73,11 @@ pub fn run_setup(opts: SetupOptions) -> Result<(), String> {
 
     println!("{action}:");
     for t in &targets {
-        println!("  - {} ({})", t.display_name(), t.config_path(&home).display());
+        println!(
+            "  - {} ({})",
+            t.display_name(),
+            t.config_path(&home).display()
+        );
     }
 
     if opts.dry_run {
@@ -81,7 +87,9 @@ pub fn run_setup(opts: SetupOptions) -> Result<(), String> {
 
     if !opts.yes {
         print!("\nProceed? [y/N]: ");
-        io::stdout().flush().map_err(|e| format!("flush stdout: {e}"))?;
+        io::stdout()
+            .flush()
+            .map_err(|e| format!("flush stdout: {e}"))?;
         let mut line = String::new();
         io::stdin()
             .read_line(&mut line)
@@ -96,12 +104,18 @@ pub fn run_setup(opts: SetupOptions) -> Result<(), String> {
     for t in targets {
         let path = t.config_path(&home);
         apply_to_file(t, &path, opts.uninstall)?;
-        let verb = if opts.uninstall { "Removed" } else { "Configured" };
+        let verb = if opts.uninstall {
+            "Removed"
+        } else {
+            "Configured"
+        };
         println!("✓ {verb} {} ({})", t.display_name(), path.display());
     }
 
     if !opts.uninstall {
-        println!("\nDone! Make sure `agentbell` is on your PATH and `agentbell-overlay` is running.");
+        println!(
+            "\nDone! Make sure `agentbell` is on your PATH and `agentbell-overlay` is running."
+        );
     }
 
     Ok(())
@@ -127,13 +141,11 @@ fn resolve_targets(home: &Path, target: SetupTarget) -> Vec<ConcreteTarget> {
 
 fn apply_to_file(target: ConcreteTarget, path: &Path, uninstall: bool) -> Result<(), String> {
     let mut root: Value = if path.exists() {
-        let raw = fs::read_to_string(path)
-            .map_err(|e| format!("read {}: {e}", path.display()))?;
+        let raw = fs::read_to_string(path).map_err(|e| format!("read {}: {e}", path.display()))?;
         if raw.trim().is_empty() {
             Value::Object(Map::new())
         } else {
-            serde_json::from_str(&raw)
-                .map_err(|e| format!("parse {}: {e}", path.display()))?
+            serde_json::from_str(&raw).map_err(|e| format!("parse {}: {e}", path.display()))?
         }
     } else {
         if uninstall {
@@ -180,8 +192,7 @@ fn apply_to_file(target: ConcreteTarget, path: &Path, uninstall: bool) -> Result
     }
 
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("create dir {}: {e}", parent.display()))?;
+        fs::create_dir_all(parent).map_err(|e| format!("create dir {}: {e}", parent.display()))?;
     }
 
     if path.exists() {
@@ -194,10 +205,8 @@ fn apply_to_file(target: ConcreteTarget, path: &Path, uninstall: bool) -> Result
             .map_err(|e| format!("backup {} -> {}: {e}", path.display(), backup.display()))?;
     }
 
-    let pretty = serde_json::to_string_pretty(&root)
-        .map_err(|e| format!("serialize JSON: {e}"))?;
-    fs::write(path, format!("{pretty}\n"))
-        .map_err(|e| format!("write {}: {e}", path.display()))?;
+    let pretty = serde_json::to_string_pretty(&root).map_err(|e| format!("serialize JSON: {e}"))?;
+    fs::write(path, format!("{pretty}\n")).map_err(|e| format!("write {}: {e}", path.display()))?;
 
     Ok(())
 }
@@ -268,7 +277,10 @@ fn merge_claude_hooks(root: &mut Value) -> Result<(), String> {
         .as_object_mut()
         .ok_or_else(|| "'hooks' in settings.json must be a JSON object".to_string())?;
 
-    for (event, cmd) in [("Stop", CLAUDE_DONE_CMD), ("Notification", CLAUDE_INPUT_CMD)] {
+    for (event, cmd) in [
+        ("Stop", CLAUDE_DONE_CMD),
+        ("Notification", CLAUDE_INPUT_CMD),
+    ] {
         let list = hooks
             .entry(event)
             .or_insert_with(|| Value::Array(Vec::new()))

@@ -182,7 +182,12 @@ fn should_skip_for_cli_only() -> bool {
         return false;
     }
     let mut buf = String::new();
-    if stdin.lock().take(16 * 1024).read_to_string(&mut buf).is_err() {
+    if stdin
+        .lock()
+        .take(16 * 1024)
+        .read_to_string(&mut buf)
+        .is_err()
+    {
         return false;
     }
     is_desktop_or_ide_hook_payload(&buf)
@@ -377,8 +382,10 @@ mod tests {
 
     #[test]
     fn cli_only_allows_antigravity_cli_and_skips_desktop_or_ide() {
-        let cli_payload = r#"{"transcriptPath":"/home/u/.gemini/antigravity-cli/brain/1/transcript.jsonl"}"#;
-        let desktop_payload = r#"{"transcriptPath":"/home/u/.gemini/antigravity/brain/1/transcript.jsonl"}"#;
+        let cli_payload =
+            r#"{"transcriptPath":"/home/u/.gemini/antigravity-cli/brain/1/transcript.jsonl"}"#;
+        let desktop_payload =
+            r#"{"transcriptPath":"/home/u/.gemini/antigravity/brain/1/transcript.jsonl"}"#;
         let ide_payload = r#"{"artifactDirectoryPath":"/home/u/.gemini/antigravity-ide/brain/1"}"#;
 
         assert!(!is_desktop_or_ide_hook_payload(cli_payload));

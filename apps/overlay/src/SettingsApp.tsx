@@ -105,6 +105,7 @@ export function SettingsApp() {
         await invoke<AppSettings>("update_settings", { next });
       } catch (err) {
         setStatusMsg(String(err));
+        void invoke<AppSettings>("get_settings").then(setSettings);
       }
     }
   };

@@ -50,6 +50,8 @@ Validation rules (enforced in `crates/protocol`):
 - `label`: optional, max 96 chars.
 - `message`: optional, max 240 chars.
 
+The daemon processes up to 32 HTTP requests concurrently. When all handlers are occupied, it returns `503 Service Unavailable`; clients may retry.
+
 Response (`200 OK`): returns the updated `SessionSnapshot`.
 
 ### `GET /v1/sessions`
@@ -108,3 +110,5 @@ Configured via the standalone **AgentBell Settings** window (System Tray → *Op
 | `sound_preset` | `soft_bell` | Synthesized chime preset: `soft_bell`, `classic_ding`, `arcade_pop`, or `subtle_tick`. |
 | `volume` | `80` | Chime volume percentage (`10`–`100`). |
 | `theme` | `bell_buddy` | Built-in cartoon buddy (`bell_buddy` or `mochi_cat`); overridden per state by any `.gif`/`.webp`/`.png`/`.apng`/`.jpg` file in `~/.config/agentbell/custom/`. |
+
+The daemon rejects unsupported durations, volumes, sound presets, and themes when settings are updated. A failed save leaves the active settings unchanged.

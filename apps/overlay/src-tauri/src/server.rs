@@ -3,12 +3,23 @@ use agentbell_protocol::{
     AgentEvent, HealthResponse, SessionSnapshot, DEFAULT_HOST, MAX_BODY_BYTES,
 };
 use std::io::Read;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
-pub type OnChangeCallback = Arc<dyn Fn(Vec<SessionSnapshot>, Option<SessionSnapshot>) + Send + Sync>;
+pub type OnChangeCallback =
+    Arc<dyn Fn(Vec<SessionSnapshot>, Option<SessionSnapshot>) + Send + Sync>;
 pub type OnShowCallback = Arc<dyn Fn() + Send + Sync>;
 pub type OnSettingsCallback = Arc<dyn Fn() + Send + Sync>;
+const MAX_ACTIVE_REQUESTS: usize = 32;
+
+struct ActiveRequest(Arc<AtomicUsize>);
+
+impl Drop for ActiveRequest {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
 
 pub fn spawn_http_server(
     port: u16,
@@ -24,8 +35,33 @@ pub fn spawn_http_server(
     std::thread::Builder::new()
         .name("agentbell-http".to_string())
         .spawn(move || {
+            let active = Arc::new(AtomicUsize::new(0));
             for request in server.incoming_requests() {
-                handle_request(request, &store, &on_change, &on_show, &on_settings);
+                if active
+                    .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+                        (count < MAX_ACTIVE_REQUESTS).then_some(count + 1)
+                    })
+                    .is_err()
+                {
+                    respond_error(request, 503, "server is busy");
+                    continue;
+                }
+
+                let store = store.clone();
+                let on_change = on_change.clone();
+                let on_show = on_show.clone();
+                let on_settings = on_settings.clone();
+                let active_for_handler = active.clone();
+                if let Err(err) = std::thread::Builder::new()
+                    .name("agentbell-request".to_string())
+                    .spawn(move || {
+                        let _slot = ActiveRequest(active_for_handler);
+                        handle_request(request, &store, &on_change, &on_show, &on_settings);
+                    })
+                {
+                    active.fetch_sub(1, Ordering::AcqRel);
+                    eprintln!("[agentbell] failed to spawn request handler: {err}");
+                }
             }
         })
         .map_err(|e| format!("failed to spawn http server thread: {e}"))?;
@@ -273,12 +309,53 @@ mod tests {
             body.len()
         );
         let csrf_resp = raw_http(port, &csrf_req);
-        assert!(csrf_resp.starts_with("HTTP/1.1 403"), "expected 403, got: {csrf_resp}");
+        assert!(
+            csrf_resp.starts_with("HTTP/1.1 403"),
+            "expected 403, got: {csrf_resp}"
+        );
 
         let rebind_req = format!(
             "GET /v1/health HTTP/1.1\r\nHost: evil.example:{port}\r\nConnection: close\r\n\r\n"
         );
         let rebind_resp = raw_http(port, &rebind_req);
-        assert!(rebind_resp.starts_with("HTTP/1.1 403"), "expected 403, got: {rebind_resp}");
+        assert!(
+            rebind_resp.starts_with("HTTP/1.1 403"),
+            "expected 403, got: {rebind_resp}"
+        );
+    }
+
+    #[test]
+    fn stalled_event_body_does_not_block_other_requests() {
+        let port = free_port();
+        let store = SessionStore::new();
+        spawn_http_server(
+            port,
+            store,
+            Arc::new(|_, _| {}),
+            Arc::new(|| {}),
+            Arc::new(|| {}),
+        )
+        .unwrap();
+
+        let mut stalled = TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
+        write!(
+            stalled,
+            "POST /v1/events HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: 100\r\nConnection: close\r\n\r\n{{"
+        )
+        .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+
+        let req = format!(
+            "GET /v1/health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
+        );
+        let mut healthy = TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
+        healthy
+            .set_read_timeout(Some(std::time::Duration::from_secs(1)))
+            .unwrap();
+        healthy.write_all(req.as_bytes()).unwrap();
+        let mut response = String::new();
+        healthy.read_to_string(&mut response).unwrap();
+        assert!(response.starts_with("HTTP/1.1 200"));
+        drop(stalled);
     }
 }

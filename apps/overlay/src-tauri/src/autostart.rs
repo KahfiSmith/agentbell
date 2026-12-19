@@ -124,17 +124,14 @@ fn render_platform_autostart(exe_path: &Path) -> Result<String, String> {
 }
 
 pub fn is_enabled() -> bool {
-    autostart_file_path()
-        .map(|p| p.is_file())
-        .unwrap_or(false)
+    autostart_file_path().map(|p| p.is_file()).unwrap_or(false)
 }
 
 pub fn set_enabled(enabled: bool) -> Result<bool, String> {
     let path = autostart_file_path()?;
     if enabled {
         if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("create {}: {e}", parent.display()))?;
+            fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
         }
         let exe = resolve_overlay_binary()?;
         let content = render_platform_autostart(&exe)?;
@@ -154,7 +151,8 @@ mod tests {
 
     #[test]
     fn renders_valid_linux_desktop_entry_with_spaces() {
-        let entry = render_linux_desktop_entry(Path::new("/home/user/My Projects/agentbell-overlay"));
+        let entry =
+            render_linux_desktop_entry(Path::new("/home/user/My Projects/agentbell-overlay"));
         assert!(entry.contains("[Desktop Entry]"));
         assert!(entry.contains("X-GNOME-Autostart-enabled=true"));
         assert!(entry.contains("\"/home/user/My Projects/agentbell-overlay\""));
@@ -170,7 +168,9 @@ mod tests {
 
     #[test]
     fn renders_valid_windows_silent_vbs_launcher() {
-        let vbs = render_windows_vbs(Path::new(r"C:\Program Files\AgentBell\agentbell-overlay.exe"));
+        let vbs = render_windows_vbs(Path::new(
+            r"C:\Program Files\AgentBell\agentbell-overlay.exe",
+        ));
         assert!(vbs.contains("WScript.Shell"));
         assert!(vbs.contains(r"C:\Program Files\AgentBell\agentbell-overlay.exe"));
         assert!(vbs.ends_with(", 0, False\r\n"));

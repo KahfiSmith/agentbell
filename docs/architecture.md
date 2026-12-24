@@ -24,6 +24,8 @@ Terminal AI CLI (Antigravity / Claude Code / Gemini / Codex / wrap)
 | Overlay UI | `apps/overlay/src` | Rounded toast (`ToastApp.tsx`), standalone Settings window (`SettingsApp.tsx`), cartoon themes with custom media (`CartoonStage.tsx`), Minimal theme with status icons (`StatusIcon.tsx`), and synthesized Web Audio chime (`sound.ts`) |
 | Scripts | `scripts/` | Linux launcher (`run-linux.sh`), Linux release installer + autostart (`install-linux.sh`), and doc checker (`check-docs.mjs`) |
 
+The system tray uses a dedicated transparent bell mark in `apps/overlay/src-tauri/icons/tray.png`. The application and desktop launchers use the app icon.
+
 ## Dependency Direction
 
 ```text

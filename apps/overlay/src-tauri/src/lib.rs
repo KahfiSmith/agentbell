@@ -26,6 +26,7 @@ use tauri::{
 const TOAST_EVENT: &str = "agentbell://toast";
 const SETTINGS_EVENT: &str = "agentbell://settings";
 const MEDIA_EVENT: &str = "agentbell://media";
+const TRAY_ICON_PNG: &[u8] = include_bytes!("../icons/tray.png");
 
 const TOAST_WIDTH: f64 = 360.0;
 const TOAST_HEIGHT: f64 = 84.0;
@@ -382,7 +383,8 @@ fn setup_tray(
         &[&open_settings_item, &test_toast_item, &sep, &quit_item],
     )?;
 
-    let mut builder = TrayIconBuilder::with_id("agentbell-tray")
+    let builder = TrayIconBuilder::with_id("agentbell-tray")
+        .icon(tauri::image::Image::from_bytes(TRAY_ICON_PNG)?)
         .tooltip("AgentBell")
         .menu(&menu)
         .on_menu_event(move |app_handle, event| match event.id().as_ref() {
@@ -403,10 +405,6 @@ fn setup_tray(
             }
             _ => {}
         });
-
-    if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
-    }
 
     builder.build(app)?;
     Ok(())
@@ -536,6 +534,12 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn embedded_tray_icon_decodes() {
+        let icon = tauri::image::Image::from_bytes(TRAY_ICON_PNG).unwrap();
+        assert_eq!((icon.width(), icon.height()), (64, 64));
+    }
 
     #[test]
     fn running_and_pinned_toasts_do_not_auto_hide() {

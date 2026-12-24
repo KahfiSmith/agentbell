@@ -79,7 +79,12 @@ fn find_release_assets(
         .assets
         .iter()
         .find(|a| a.name == expected_name)
-        .ok_or_else(|| format!("release {} is missing asset {expected_name}", release.tag_name))?;
+        .ok_or_else(|| {
+            format!(
+                "release {} is missing asset {expected_name}",
+                release.tag_name
+            )
+        })?;
     let checksums = release
         .assets
         .iter()
@@ -103,7 +108,9 @@ fn extract_checksum(checksums_text: &str, asset_name: &str) -> Option<String> {
         let hash = iter.next()?.trim();
         let raw_name = iter.next()?.trim().trim_start_matches('*');
         let file_name = raw_name.rsplit(['/', '\\']).next().unwrap_or(raw_name);
-        if file_name == asset_name && hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())
+        if file_name == asset_name
+            && hash.len() == 64
+            && hash.bytes().all(|b| b.is_ascii_hexdigit())
         {
             return Some(hash.to_ascii_lowercase());
         }

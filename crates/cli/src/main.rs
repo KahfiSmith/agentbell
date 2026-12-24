@@ -7,11 +7,11 @@ use agentbell_protocol::{resolve_port, AgentEvent, AgentState};
 use clap::{Parser, Subcommand, ValueEnum};
 use setup::{SetupOptions, SetupTarget};
 use snippets::HookTarget;
-use update::UpdateOptions;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{IsTerminal, Read};
 use std::path::Path;
 use std::process::{Command, ExitCode};
+use update::UpdateOptions;
 
 #[derive(Parser)]
 #[command(

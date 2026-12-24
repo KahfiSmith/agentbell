@@ -2,7 +2,7 @@ export type AgentState = "running" | "needs_input" | "done" | "error";
 
 export type VisualState = AgentState | "idle";
 
-export type BuiltinTheme = "bell_buddy" | "mochi_cat";
+export type BuiltinTheme = "bell_buddy" | "mochi_cat" | "minimal";
 
 export type OverlayPosition = "top_center" | "top_right" | "bottom_right";
 

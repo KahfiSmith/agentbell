@@ -178,6 +178,110 @@ body,
   }
 }
 
+.toast--minimal {
+  background: #191a20;
+  border: 1px solid #353740;
+  color: #f1f2f5;
+}
+
+.toast--minimal .toast-inner {
+  position: relative;
+  padding: 10px 34px 10px 14px;
+}
+
+.toast--minimal .toast-body {
+  gap: 0;
+}
+
+.toast--minimal .toast-agent,
+.toast--minimal .toast-tag {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: inherit;
+  color: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.toast--minimal .toast-top {
+  font-size: 11px;
+  color: #b5b9c5;
+}
+
+.toast--minimal .toast-tag {
+  padding: 0;
+  background: none;
+}
+
+.toast--minimal .toast-tag::before {
+  content: "· ";
+}
+
+.toast--minimal .toast-title {
+  font-size: 15px;
+  line-height: 1.45;
+  font-weight: 650;
+  color: inherit;
+}
+
+.toast--minimal .toast-msg {
+  color: #b5b9c5;
+  font-size: 12px;
+}
+
+.toast--minimal .toast-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  color: #b5b9c5;
+}
+
+.toast--minimal .toast-progress-track {
+  height: 2px;
+  background: transparent;
+}
+
+.toast--minimal .toast-progress-bar {
+  background: var(--minimal-accent);
+}
+
+.toast--done,
+.status-icon--done {
+  --minimal-accent: #79d8ab;
+}
+
+.toast--needs_input,
+.status-icon--needs_input {
+  --minimal-accent: #f4c475;
+}
+
+.toast--error,
+.status-icon--error {
+  --minimal-accent: #ff929c;
+}
+
+.status-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: #282a31;
+  background: color-mix(in srgb, var(--minimal-accent) 14%, #191a20);
+  color: var(--minimal-accent);
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.status-icon--running {
+  --minimal-accent: #93b8ff;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
 /* ===== CARTOON / GIF STAGE ===== */
 .mascot-stage {
   width: 52px;

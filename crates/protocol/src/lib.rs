@@ -34,7 +34,7 @@ pub struct AppSettings {
     pub sound_preset: String,
     /// Chime volume percentage (10..=100)
     pub volume: u8,
-    /// Built-in cartoon theme (`bell_buddy` or `mochi_cat`)
+    /// Notification theme (`bell_buddy`, `mochi_cat`, or `minimal`)
     pub theme: String,
 }
 
@@ -66,7 +66,7 @@ impl AppSettings {
         ) {
             return Err("unsupported sound_preset");
         }
-        if !matches!(self.theme.as_str(), "bell_buddy" | "mochi_cat") {
+        if !matches!(self.theme.as_str(), "bell_buddy" | "mochi_cat" | "minimal") {
             return Err("unsupported theme");
         }
         Ok(())

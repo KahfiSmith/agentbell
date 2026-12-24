@@ -2,6 +2,7 @@ import { useEffect, useState, type ChangeEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { CartoonStage } from "./CartoonStage";
+import { StatusIcon } from "./StatusIcon";
 import { playStateChime } from "./sound";
 import type {
   AgentState,
@@ -38,6 +39,12 @@ const DURATION_OPTIONS: { value: number; label: string }[] = [
   { value: 4, label: "4s" },
   { value: 7, label: "7s" },
   { value: 0, label: "Stay pinned" },
+];
+
+const THEME_OPTIONS: { value: BuiltinTheme; label: string }[] = [
+  { value: "bell_buddy", label: "Bell Buddy" },
+  { value: "mochi_cat", label: "Mochi Cat" },
+  { value: "minimal", label: "Minimal" },
 ];
 
 const POSITION_OPTIONS: { value: OverlayPosition; label: string }[] = [
@@ -175,17 +182,24 @@ export function SettingsApp() {
     }
   };
 
+  const { theme } = settings;
+  const isMinimal = theme === "minimal";
+
   return (
     <main className="settings-page">
       <header className="settings-header">
         <div className="settings-brand">
-          <CartoonStage
-            state="done"
-            theme={settings.theme}
-            customSrc={customMedia.slots.done}
-            poked={false}
-            onPoke={() => handleTest("done")}
-          />
+          {isMinimal ? (
+            <StatusIcon state="done" />
+          ) : (
+            <CartoonStage
+              state="done"
+              theme={theme}
+              customSrc={customMedia.slots.done}
+              poked={false}
+              onPoke={() => handleTest("done")}
+            />
+          )}
           <div>
             <h1>AgentBell Settings</h1>
             <p>Configure pop-up alerts, screen position, sound, and custom GIFs.</p>
@@ -331,21 +345,23 @@ export function SettingsApp() {
       </section>
 
       <section className="settings-section">
-        <h2>Cartoon Buddy & Custom GIFs</h2>
+        <h2>Notification Appearance</h2>
 
         <div className="field">
-          <span className="field-label">Built-in buddy</span>
-          <div className="seg-group">
-            {(
-              [
-                { value: "bell_buddy", label: "Bell Buddy" },
-                { value: "mochi_cat", label: "Mochi Cat" },
-              ] as { value: BuiltinTheme; label: string }[]
-            ).map((opt) => (
+          <span className="field-label" id="notification-theme-label">
+            Theme
+          </span>
+          <div
+            className="seg-group"
+            role="group"
+            aria-labelledby="notification-theme-label"
+          >
+            {THEME_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
                 type="button"
-                className={`seg-btn ${settings.theme === opt.value ? "seg-btn--on" : ""}`}
+                className={`seg-btn ${theme === opt.value ? "seg-btn--on" : ""}`}
+                aria-pressed={theme === opt.value}
                 onClick={() => void save({ theme: opt.value })}
               >
                 {opt.label}
@@ -353,6 +369,12 @@ export function SettingsApp() {
             ))}
           </div>
         </div>
+
+        {isMinimal && (
+          <p className="settings-note">
+            Custom media appears with Bell Buddy and Mochi Cat.
+          </p>
+        )}
 
         <div className="slot-grid">
           {CUSTOM_SLOTS.map(({ key, label }) => {
@@ -364,7 +386,7 @@ export function SettingsApp() {
                   <div className="slot-thumb">
                     <CartoonStage
                       state={key}
-                      theme={settings.theme}
+                      theme={isMinimal ? "bell_buddy" : theme}
                       customSrc={customSrc}
                       poked={false}
                       onPoke={() => {

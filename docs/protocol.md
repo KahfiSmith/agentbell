@@ -7,12 +7,14 @@
 
 ## Agent States
 
-| State | Meaning | Toast Visual (Built-in Cartoon or Custom GIF) | Audio |
+| State | Meaning | Cartoon Toast Visual | Audio |
 |---|---|---|---|
 | `running` | Agent is actively generating or running tools (opt-in via `show_running`) | Sky-blue border + bobbing cartoon / custom `running` GIF | Silent |
 | `needs_input` | Agent paused waiting for user approval or answer | Amber border + hopping cartoon / custom `needs_input` GIF + countdown bar | Soft attention chime |
 | `done` | Prompt turn completed | Emerald border + celebrating cartoon / custom `done` GIF + countdown bar | Pleasant completion chime |
 | `error` | Command or prompt failed | Rose-red border + shaking cartoon / custom `error` GIF + countdown bar | Low error tone |
+
+The Minimal theme shows a blue ellipsis for `running`, an amber exclamation mark for `needs_input`, a green check mark for `done`, and a red cross for `error`. Countdown behavior follows the same settings as the cartoon themes.
 
 ## Endpoints
 
@@ -109,6 +111,6 @@ Configured via the standalone **AgentBell Settings** window (System Tray → *Op
 | `muted` | `false` | Silence synthesized Web Audio chimes. |
 | `sound_preset` | `soft_bell` | Synthesized chime preset: `soft_bell`, `classic_ding`, `arcade_pop`, or `subtle_tick`. |
 | `volume` | `80` | Chime volume percentage (`10`–`100`). |
-| `theme` | `bell_buddy` | Built-in cartoon buddy (`bell_buddy` or `mochi_cat`); overridden per state by any `.gif`/`.webp`/`.png`/`.apng`/`.jpg` file in `~/.config/agentbell/custom/`. |
+| `theme` | `bell_buddy` | Theme options are `bell_buddy`, `mochi_cat`, and `minimal`. Custom `.gif`/`.webp`/`.png`/`.apng`/`.jpg` files in `~/.config/agentbell/custom/` override the cartoon buddies per state. Minimal always uses status icons. |
 
 The daemon rejects unsupported durations, volumes, sound presets, and themes when settings are updated. A failed save leaves the active settings unchanged.

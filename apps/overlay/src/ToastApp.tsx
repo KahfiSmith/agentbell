@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { CartoonStage } from "./CartoonStage";
+import { StatusIcon } from "./StatusIcon";
 import { playStateChime } from "./sound";
 import type {
   AppSettings,
@@ -112,7 +113,9 @@ export function ToastApp() {
     };
   }, []);
 
-  const state: VisualState = toast?.state ?? "done";
+  const state = toast?.state ?? "done";
+  const { theme } = settings;
+  const isMinimal = theme === "minimal";
   const customSrc = customMedia.slots[state];
   const showProgress =
     settings.auto_hide_secs > 0 && state !== "running" && toast !== null;
@@ -155,20 +158,24 @@ export function ToastApp() {
 
   return (
     <main
-      className={`toast toast--${state}`}
+      className={`toast toast--${state}${isMinimal ? " toast--minimal" : ""}`}
       title="Click to dismiss"
       onClick={handleDismiss}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
     >
       <div className="toast-inner">
-        <CartoonStage
-          state={state}
-          theme={settings.theme}
-          customSrc={customSrc}
-          poked={poked}
-          onPoke={handlePoke}
-        />
+        {isMinimal ? (
+          <StatusIcon state={state} />
+        ) : (
+          <CartoonStage
+            state={state}
+            theme={theme}
+            customSrc={customSrc}
+            poked={poked}
+            onPoke={handlePoke}
+          />
+        )}
 
         <div className="toast-body">
           <div className="toast-top">

@@ -121,6 +121,7 @@ mod tests {
             path: Ok(path.clone()),
         };
         let changed = AppSettings {
+            theme: "minimal".into(),
             muted: true,
             ..AppSettings::default()
         };

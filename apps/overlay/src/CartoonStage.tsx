@@ -2,7 +2,7 @@ import type { BuiltinTheme, VisualState } from "./types";
 
 interface CartoonStageProps {
   state: VisualState;
-  theme: BuiltinTheme;
+  theme: Exclude<BuiltinTheme, "minimal">;
   customSrc?: string;
   poked: boolean;
   onPoke: () => void;

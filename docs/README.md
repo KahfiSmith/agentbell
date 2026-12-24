@@ -25,6 +25,7 @@ Every non-trivial feature, protocol change, or CLI adapter follows the 6-stage S
 Trivial changes (typos, single-file non-security bug fixes) may fast-track directly to **Code + Evidence** in the handoff summary.
 
 ### Implemented Specs
+- [Minimal Notification Theme](specs/minimal-notification-theme/01-spec.md) — Icon-based toast theme selectable alongside Bell Buddy and Mochi Cat.
 - [Core MVP (Protocol, CLI, Animated Overlay)](specs/core-mvp/01-spec.md) — **Verified (Linux MVP)** (Loopback event API, `agentbell` CLI, Tauri v2 floating bell overlay for Linux-first cross-platform use).
 - [Smart Overlay Modes](specs/smart-overlay-modes/01-spec.md) — **Verified** (Dynamic Island `smart` / `always_on` / `notify_only` modes, native window show/hide & dynamic sizing, `agentbell show`).
 - [WhatsApp-Style Toast & Standalone Settings](specs/toast-and-settings/01-spec.md) — **Verified** (Clean auto-hiding toast with hover pause, separate Settings window via `agentbell settings`, persistent `~/.config/agentbell/settings.json`).

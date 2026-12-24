@@ -232,19 +232,22 @@ fn present_settings_window(window: &tauri::WebviewWindow) -> tauri::Result<()> {
     let gtk_window = window.gtk_window()?;
     gtk_window.realize();
 
-    if let Some(x11_window) = gtk_window
+    let timestamp = if let Some(x11_window) = gtk_window
         .window()
         .and_then(|window| window.downcast::<gdkx11::X11Window>().ok())
     {
         // A D-Bus tray activation has no GTK input timestamp. Set the X11 user
-        // time before mapping, then request activation for the visible window.
+        // time before mapping.
         let timestamp = gdkx11::x11_get_server_time(&x11_window);
         x11_window.set_user_time(timestamp);
-        gtk_window.show();
-        gtk_window.present_with_time(timestamp);
+        timestamp
     } else {
-        gtk_window.present_with_time(gtk::current_event_time());
-    }
+        gtk::current_event_time()
+    };
+
+    // Match Tauri's GTK show path so the initially hidden webview is shown too.
+    gtk_window.show_all();
+    gtk_window.present_with_time(timestamp);
     Ok(())
 }
 

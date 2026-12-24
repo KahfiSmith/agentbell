@@ -6,14 +6,22 @@ Works **100% locally** on Linux, macOS, and Windows (no account, no cloud, no ho
 
 ## Install
 
+### Quick Install *(prebuilt binaries, no Rust/Bun needed)*
+
+| OS | One-Line Install Command |
+| :--- | :--- |
+| **Linux / macOS** | `curl -fsSL https://raw.githubusercontent.com/KahfiSmith/agentbell/master/scripts/install.sh \| sh` |
+| **Windows (PowerShell)** | `irm https://raw.githubusercontent.com/KahfiSmith/agentbell/master/scripts/install.ps1 \| iex` |
+
+> Automatically downloads the latest GitHub Release, verifies SHA-256, enables login autostart, and starts **AgentBell** in the background (closing your terminal will **not** close AgentBell).
+
+### Build from Source *(if no GitHub Release is published yet)*
+
 | OS | Requirements | Install Commands |
 | :--- | :--- | :--- |
 | **Linux** | Rust, Bun, `webkit2gtk-4.1`, `gtk+-3.0`, `libsoup-3.0`, `libayatana-appindicator3` | `bun run ui:install`<br>`./scripts/install-linux.sh` |
 | **macOS** | Xcode Command Line Tools (`xcode-select --install`), Rust, Bun | `bun run ui:install`<br>`./scripts/install-macos.sh` |
 | **Windows** | Rust (MSVC), VS C++ Build Tools, WebView2 Runtime, Bun | `bun run ui:install`<br>`powershell -ExecutionPolicy Bypass -File .\scripts\install-windows.ps1` |
-
-> **Linux & Windows** start AgentBell automatically in the background and enable autostart on login—closing your terminal will **not** close AgentBell.  
-> **macOS** starts with `launchctl load -w ~/Library/LaunchAgents/dev.agentbell.overlay.plist`.
 
 ### Manual Launch (If Not Running)
 

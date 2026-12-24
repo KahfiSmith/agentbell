@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- One-line binary release installers (`scripts/install.sh` for Linux/macOS via `curl` and `scripts/install.ps1` for Windows via `irm`) with SHA-256 verification, autostart setup, and background launch.
 - Lightweight `agentbell update` (`--check`, `--yes`) CLI subcommand to fetch the latest GitHub Release archive, verify its SHA-256 checksum against `SHA256SUMS.txt`, safely replace binaries, and restart `agentbell-overlay` on Linux (using built-in OS tools with zero extra Cargo dependencies).
 - Separate per-OS release installers (`scripts/install-linux.sh`, `scripts/install-macos.sh`, `scripts/install-windows.ps1`) and OS-specific installation sections in `README.md`.
 - Linux desktop app launcher (`~/.local/share/applications/agentbell.desktop`) and `128x128` icon install (`~/.local/share/icons/hicolor/128x128/apps/agentbell.png`) in `scripts/install-linux.sh`.

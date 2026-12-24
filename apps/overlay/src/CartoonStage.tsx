@@ -38,190 +38,81 @@ export function CartoonStage({
   );
 }
 
-function BellBuddy({ state }: { state: VisualState }) {
-  const bodyFill =
-    state === "done"
-      ? "#4ade80"
-      : state === "needs_input"
-        ? "#fbbf24"
-        : state === "error"
-          ? "#fb7185"
-          : state === "running"
-            ? "#38bdf8"
-            : "#a78bfa";
+const BELL_COLOR: Record<VisualState, string> = {
+  idle: "#b9aafa",
+  running: "#8bc9f7",
+  needs_input: "#f4c475",
+  done: "#79d8ab",
+  error: "#ff929c",
+};
 
-  const cheekFill = state === "error" ? "#fda4af" : "#f472b6";
+const BELL_FACE: Record<VisualState, string> = {
+  idle: "M24 32v2m16-2v2m-11 4q3 3 6 0",
+  running: "M24 32v2m16-2v2m-11 5h6",
+  needs_input: "M24 31v3m16-3v3m-6 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z",
+  done: "M21 34q3-5 6 0m10 0q3-5 6 0m-15 3q4 5 8 0",
+  error: "M21 31l5 3-5 2m22-5-5 3 5 2m-14 4q3-3 6 0",
+};
+
+function BellBuddy({ state }: { state: VisualState }) {
+  const color = BELL_COLOR[state];
 
   return (
     <svg
+      aria-hidden="true"
       className={`cartoon-svg cartoon-svg--${state}`}
       viewBox="0 0 64 64"
       fill="none"
     >
-      {/* Sparkles on done */}
-      {state === "done" && (
-        <g className="sparkles">
-          <path d="M10 14l2-4 2 4 4 2-4 2-2 4-2-4-4-2 4-2z" fill="#fde047" />
-          <path d="M52 10l1.5-3 1.5 3 3 1.5-3 1.5-1.5 3-1.5-3-3-1.5 3-1.5z" fill="#6ee7b7" />
-        </g>
-      )}
-      {/* Exclamation on needs_input */}
-      {state === "needs_input" && (
-        <g className="exclaim">
-          <rect x="51" y="8" width="4" height="11" rx="2" fill="#fde047" />
-          <circle cx="53" cy="23" r="2.3" fill="#fde047" />
-        </g>
-      )}
-      {/* Top knob */}
-      <circle cx="32" cy="11" r="4.5" fill={bodyFill} stroke="#111827" strokeWidth="2.8" />
-      {/* Bell body (cute rounded cartoon dome) */}
+      <circle cx="32" cy="13" r="5" fill={color} />
+      <circle cx="32" cy="49" r="8" fill={color} />
       <path
-        d="M14 42C14 25 20 14 32 14C44 14 50 25 50 42C52 44.5 53 47 51 49H13C11 47 12 44.5 14 42Z"
-        fill={bodyFill}
-        stroke="#111827"
-        strokeWidth="2.8"
-        strokeLinejoin="round"
+        d="M13 36v-4a19 19 0 0 1 38 0v4c0 5 3 8 5 12a3 3 0 0 1-3 4H11a3 3 0 0 1-3-4c2-4 5-7 5-12Z"
+        fill={color}
+        stroke="#151924"
+        strokeWidth="2"
       />
-      {/* Highlight */}
-      <path
-        d="M21 23C22.5 19.5 25.5 17.8 29 17.5"
-        stroke="rgba(255,255,255,0.65)"
-        strokeWidth="3"
-        strokeLinecap="round"
-      />
-      {/* Clapper */}
-      <circle
-        className="clapper"
-        cx="32"
-        cy="53"
-        r="4.5"
-        fill="#fde047"
-        stroke="#111827"
-        strokeWidth="2.6"
-      />
-      {/* Cheeks */}
-      <ellipse cx="21" cy="38" rx="3.2" ry="2" fill={cheekFill} opacity="0.65" />
-      <ellipse cx="43" cy="38" rx="3.2" ry="2" fill={cheekFill} opacity="0.65" />
-
-      {/* Face per state */}
-      {state === "done" ? (
-        <g stroke="#111827" strokeWidth="2.6" strokeLinecap="round" fill="none">
-          <path d="M21 33c1.5-2.5 4.5-2.5 6 0" />
-          <path d="M37 33c1.5-2.5 4.5-2.5 6 0" />
-          <path d="M27 39c2.5 3 7.5 3 10 0" />
-        </g>
-      ) : state === "error" ? (
-        <g stroke="#111827" strokeWidth="2.6" strokeLinecap="round" fill="none">
-          <path d="M22 30l5 5M27 30l-5 5" />
-          <path d="M37 30l5 5M42 30l-5 5" />
-          <path d="M27 42c2-2 8-2 10 0" />
-        </g>
-      ) : state === "needs_input" ? (
-        <g>
-          <circle cx="24" cy="32" r="3.2" fill="#111827" />
-          <circle cx="40" cy="32" r="3.2" fill="#111827" />
-          <circle cx="25" cy="31" r="1.1" fill="#ffffff" />
-          <circle cx="41" cy="31" r="1.1" fill="#ffffff" />
-          <circle cx="32" cy="40" r="3" fill="#111827" />
-        </g>
-      ) : (
-        <g className="eyes-blink">
-          <circle cx="24" cy="33" r="3" fill="#111827" />
-          <circle cx="40" cy="33" r="3" fill="#111827" />
-          <circle cx="25" cy="32" r="1" fill="#ffffff" />
-          <circle cx="41" cy="32" r="1" fill="#ffffff" />
-          <path
-            d={state === "running" ? "M29 39h6" : "M28 39c2 1.8 6 1.8 8 0"}
-            stroke="#111827"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-          />
-        </g>
-      )}
+      <path d="M10 47h44l2 2a3 3 0 0 1-3 3H11a3 3 0 0 1-3-3Z" fill="#151924" opacity=".18" />
+      <path d="M19 29c1-5 4-8 8-10" stroke="#f4f7f9" strokeWidth="2.5" strokeLinecap="round" opacity=".65" />
+      <path d="M18 40h3m22 0h3" stroke="#151924" strokeWidth="3" strokeLinecap="round" opacity=".2" />
+      <path d={BELL_FACE[state]} stroke="#151924" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+      {state === "done" && <path d="M53 9v8m-4-4h8" stroke="#f4c475" strokeWidth="2.5" strokeLinecap="round" />}
+      {state === "needs_input" && <path d="M54 9v5m0 4h.01" stroke="#f4c475" strokeWidth="3" strokeLinecap="round" />}
     </svg>
   );
 }
 
-function MochiCat({ state }: { state: VisualState }) {
-  const fur =
-    state === "done"
-      ? "#fef08a"
-      : state === "needs_input"
-        ? "#fed7aa"
-        : state === "error"
-          ? "#fecdd3"
-          : "#f8fafc";
+const CAT_FACE: Record<VisualState, string> = {
+  idle: "M23 32v2m18-2v2m-14 6q2 4 5 0 3 4 5 0",
+  running: "M23 30v3m18-3v3m-13 7h8",
+  needs_input: "M23 31v3m18-3v3m-7 8a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z",
+  done: "M20 34q3-5 6 0m12 0q3-5 6 0m-17 6q2 4 5 0 3 4 5 0",
+  error: "M20 31l6 3-6 2m24-5-6 3 6 2m-15 7q3-4 6 0",
+};
 
+function MochiCat({ state }: { state: VisualState }) {
   return (
     <svg
+      aria-hidden="true"
       className={`cartoon-svg cartoon-svg--${state}`}
       viewBox="0 0 64 64"
       fill="none"
     >
-      {state === "done" && (
-        <g className="sparkles">
-          <path d="M8 15l2-4 2 4 4 2-4 2-2 4-2-4-4-2 4-2z" fill="#4ade80" />
-          <path d="M53 11l1.5-3 1.5 3 3 1.5-3 1.5-1.5 3-1.5-3-3-1.5 3-1.5z" fill="#fde047" />
-        </g>
-      )}
-      {/* Ears */}
       <path
-        d="M15 26L14 11L27 19Z"
-        fill={fur}
-        stroke="#111827"
-        strokeWidth="2.8"
+        d="M11 30 10 13a3 3 0 0 1 5-3l11 10a23 23 0 0 1 12 0l11-10a3 3 0 0 1 5 3l-1 17c4 5 5 10 3 15-3 8-12 12-24 12S11 53 8 45c-2-5-1-10 3-15Z"
+        fill="#fff2dc"
+        stroke="#151924"
+        strokeWidth="2"
         strokeLinejoin="round"
       />
-      <path
-        d="M49 26L50 11L37 19Z"
-        fill={fur}
-        stroke="#111827"
-        strokeWidth="2.8"
-        strokeLinejoin="round"
-      />
-      <path d="M17 22L17 15L23 19Z" fill="#f9a8d4" />
-      <path d="M47 22L47 15L41 19Z" fill="#f9a8d4" />
-      {/* Round mochi body */}
-      <ellipse
-        cx="32"
-        cy="37"
-        rx="21"
-        ry="18"
-        fill={fur}
-        stroke="#111827"
-        strokeWidth="2.8"
-      />
-      {/* Cheeks */}
-      <ellipse cx="19" cy="40" rx="3.4" ry="2.1" fill="#f472b6" opacity="0.65" />
-      <ellipse cx="45" cy="40" rx="3.4" ry="2.1" fill="#f472b6" opacity="0.65" />
-
-      {state === "done" ? (
-        <g stroke="#111827" strokeWidth="2.6" strokeLinecap="round" fill="none">
-          <path d="M21 35c1.5-2.5 4.5-2.5 6 0" />
-          <path d="M37 35c1.5-2.5 4.5-2.5 6 0" />
-          <path d="M28 40c1.5 2 2.5 2 4 0c1.5 2 2.5 2 4 0" />
-        </g>
-      ) : state === "error" ? (
-        <g stroke="#111827" strokeWidth="2.6" strokeLinecap="round" fill="none">
-          <path d="M22 33l4.5 4.5M26.5 33L22 37.5" />
-          <path d="M37.5 33l4.5 4.5M42 33l-4.5 4.5" />
-          <path d="M28 43c2-2 6-2 8 0" />
-        </g>
-      ) : (
-        <g className="eyes-blink">
-          <circle cx="24" cy="35" r="3" fill="#111827" />
-          <circle cx="40" cy="35" r="3" fill="#111827" />
-          <circle cx="25" cy="34" r="1" fill="#ffffff" />
-          <circle cx="41" cy="34" r="1" fill="#ffffff" />
-          <path
-            d="M28.5 40c1.3 1.5 2.2 1.5 3.5 0c1.3 1.5 2.2 1.5 3.5 0"
-            stroke="#111827"
-            strokeWidth="2.3"
-            strokeLinecap="round"
-            fill="none"
-          />
-        </g>
-      )}
+      <path d="m15 17 7 6-6 5Zm34 0-7 6 6 5Z" fill="#eea0ad" />
+      <path d="M30 22v5m5-5v3" stroke="#cda9ad" strokeWidth="2" strokeLinecap="round" />
+      <path d="M11 45c5 6 12 8 21 8s16-2 21-8c-3 7-11 10-21 10s-18-3-21-10Z" fill="#eacdb5" />
+      <path d="M14 40h5m26 0h5" stroke="#eea0ad" strokeWidth="3.5" strokeLinecap="round" />
+      <path d="M31 37h2" stroke="#b36f7a" strokeWidth="2.5" strokeLinecap="round" />
+      <path d={CAT_FACE[state]} stroke="#322936" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+      {state === "done" && <path d="M57 17v8m-4-4h8" stroke="#79d8ab" strokeWidth="2.5" strokeLinecap="round" />}
+      {state === "needs_input" && <path d="M58 15v5m0 4h.01" stroke="#f4c475" strokeWidth="3" strokeLinecap="round" />}
     </svg>
   );
 }

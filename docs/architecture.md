@@ -26,6 +26,8 @@ Terminal AI CLI (Antigravity / Claude Code / Gemini / Codex / wrap)
 
 The system tray uses a dedicated transparent bell mark in `apps/overlay/src-tauri/icons/tray.png`. The application and desktop launchers use the app icon.
 
+Closing Settings hides its window while the daemon keeps running. The tray and CLI reuse that window on the UI thread. On Linux with X11 or XWayland, the overlay refreshes the window's X11 user time and requests activation after showing it.
+
 ## Dependency Direction
 
 ```text

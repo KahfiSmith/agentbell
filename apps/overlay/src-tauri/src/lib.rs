@@ -20,7 +20,7 @@ use tauri::tray::TrayIconBuilder;
 use tauri::window::Color;
 use tauri::{
     Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, RunEvent, Size, State,
-    WebviewUrl, WebviewWindowBuilder,
+    WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 
 const TOAST_EVENT: &str = "agentbell://toast";
@@ -224,43 +224,75 @@ fn center_settings_window(window: &tauri::WebviewWindow) {
     }
 }
 
-fn open_settings_window(app: &tauri::AppHandle) {
-    if let Some(window) = app.get_webview_window("settings") {
-        let _ = window.unminimize();
-        center_settings_window(&window);
-        let _ = window.show();
-        center_settings_window(&window);
-        let _ = window.set_focus();
-        return;
-    }
+#[cfg(target_os = "linux")]
+fn present_settings_window(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    use gtk::glib::prelude::Cast;
+    use gtk::prelude::{GtkWindowExt, WidgetExt};
 
-    let mut builder =
-        WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html".into()))
-            .title("AgentBell Settings")
-            .inner_size(SETTINGS_WIDTH, SETTINGS_HEIGHT)
-            .resizable(false)
-            .background_color(Color(20, 23, 32, 255))
-            .visible(false)
-            .focused(true);
+    let gtk_window = window.gtk_window()?;
+    gtk_window.realize();
 
-    if let Ok(Some(monitor)) = app.primary_monitor() {
-        let (_, (lx, ly)) = centered_physical_pos(&monitor, SETTINGS_WIDTH, SETTINGS_HEIGHT);
-        builder = builder.position(lx, ly);
+    if let Some(x11_window) = gtk_window
+        .window()
+        .and_then(|window| window.downcast::<gdkx11::X11Window>().ok())
+    {
+        // A D-Bus tray activation has no GTK input timestamp. Set the X11 user
+        // time before mapping, then request activation for the visible window.
+        let timestamp = gdkx11::x11_get_server_time(&x11_window);
+        x11_window.set_user_time(timestamp);
+        gtk_window.show();
+        gtk_window.present_with_time(timestamp);
     } else {
-        builder = builder.center();
+        gtk_window.present_with_time(gtk::current_event_time());
     }
+    Ok(())
+}
 
-    match builder.build() {
-        Ok(window) => {
-            center_settings_window(&window);
-            let _ = window.show();
-            center_settings_window(&window);
-            let _ = window.set_focus();
-        }
-        Err(err) => {
+#[cfg(not(target_os = "linux"))]
+fn present_settings_window(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    window.unminimize()?;
+    window.show()?;
+    window.set_focus()
+}
+
+fn open_settings_window(app: &tauri::AppHandle) {
+    let app_handle = app.clone();
+    if let Err(err) = app.run_on_main_thread(move || {
+        if let Err(err) = show_settings_window(&app_handle) {
             eprintln!("[agentbell] failed to open settings window: {err}");
         }
+    }) {
+        eprintln!("[agentbell] failed to schedule settings window: {err}");
     }
+}
+
+fn show_settings_window(app: &tauri::AppHandle) -> tauri::Result<()> {
+    let window = if let Some(window) = app.get_webview_window("settings") {
+        window
+    } else {
+        let mut builder =
+            WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("index.html".into()))
+                .title("AgentBell Settings")
+                .inner_size(SETTINGS_WIDTH, SETTINGS_HEIGHT)
+                .resizable(false)
+                .background_color(Color(20, 23, 32, 255))
+                .visible(false)
+                .focused(true);
+
+        if let Ok(Some(monitor)) = app.primary_monitor() {
+            let (_, (lx, ly)) = centered_physical_pos(&monitor, SETTINGS_WIDTH, SETTINGS_HEIGHT);
+            builder = builder.position(lx, ly);
+        } else {
+            builder = builder.center();
+        }
+
+        builder.build()?
+    };
+
+    center_settings_window(&window);
+    present_settings_window(&window)?;
+    center_settings_window(&window);
+    Ok(())
 }
 
 #[tauri::command]
@@ -434,6 +466,14 @@ pub fn run() {
         .manage(store.clone())
         .manage(settings_store.clone())
         .manage(timer.clone())
+        .on_window_event(|window, event| {
+            if let ("settings", WindowEvent::CloseRequested { api, .. }) = (window.label(), event) {
+                api.prevent_close();
+                if let Err(err) = window.hide() {
+                    eprintln!("[agentbell] failed to hide settings window: {err}");
+                }
+            }
+        })
         .setup(move |app| {
             let app_handle = app.handle().clone();
             let settings_for_change = settings_store.clone();

@@ -1,11 +1,7 @@
 use agentbell_protocol::AppSettings;
-use std::fs::{self, OpenOptions};
-use std::io::Write;
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-
-static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone)]
 pub struct SettingsStore {
@@ -43,32 +39,14 @@ impl SettingsStore {
     }
 }
 
-fn persist_settings(path: &PathBuf, next: &AppSettings) -> Result<(), String> {
+fn persist_settings(path: &Path, next: &AppSettings) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
             .map_err(|e| format!("create settings dir {}: {e}", parent.display()))?;
     }
     let json =
         serde_json::to_string_pretty(next).map_err(|e| format!("serialize settings: {e}"))?;
-    let sequence = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-    let temp_path = path.with_extension(format!("json.{}.{}.tmp", std::process::id(), sequence));
-    let result = (|| -> Result<(), String> {
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temp_path)
-            .map_err(|e| format!("create temporary settings file: {e}"))?;
-        file.write_all(format!("{json}\n").as_bytes())
-            .and_then(|_| file.sync_all())
-            .map_err(|e| format!("write temporary settings file: {e}"))?;
-        drop(file);
-        fs::rename(&temp_path, path)
-            .map_err(|e| format!("replace settings {}: {e}", path.display()))
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(&temp_path);
-    }
-    result
+    crate::atomic_file::replace(path, format!("{json}\n").as_bytes())
 }
 
 fn settings_path() -> Result<PathBuf, String> {
@@ -86,6 +64,9 @@ fn settings_path() -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
     #[test]
     fn failed_write_preserves_in_memory_settings() {

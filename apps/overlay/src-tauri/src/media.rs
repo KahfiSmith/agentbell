@@ -2,6 +2,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+static MEDIA_WRITE: Mutex<()> = Mutex::new(());
 
 const MAX_MEDIA_BYTES: usize = 5 * 1024 * 1024; // 5 MB per custom GIF/image
 const ALLOWED_STATES: &[&str] = &["idle", "running", "needs_input", "done", "error"];
@@ -72,18 +75,29 @@ pub fn save_custom_media(state: &str, ext: &str, bytes: &[u8]) -> Result<CustomM
     let dir = custom_media_dir()?;
     fs::create_dir_all(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
 
-    // Remove previous files for this slot with other extensions.
+    let _guard = MEDIA_WRITE.lock().unwrap_or_else(|e| e.into_inner());
+    replace_slot(&dir, state, &ext_lower, bytes)?;
+    load_custom_media()
+}
+
+fn replace_slot(dir: &Path, state: &str, ext: &str, bytes: &[u8]) -> Result<(), String> {
+    let target = dir.join(format!("{state}.{ext}"));
+    crate::atomic_file::replace(&target, bytes)?;
+
     for (old_ext, _) in ALLOWED_EXTS {
-        let candidate = dir.join(format!("{state}.{old_ext}"));
-        if candidate.exists() {
-            let _ = fs::remove_file(&candidate);
+        if *old_ext != ext {
+            let old = dir.join(format!("{state}.{old_ext}"));
+            if let Err(err) = fs::remove_file(&old) {
+                if err.kind() != std::io::ErrorKind::NotFound {
+                    return Err(format!(
+                        "new image saved, but could not remove {}: {err}",
+                        old.display()
+                    ));
+                }
+            }
         }
     }
-
-    let target = dir.join(format!("{state}.{ext_lower}"));
-    fs::write(&target, bytes).map_err(|e| format!("write {}: {e}", target.display()))?;
-
-    load_custom_media()
+    Ok(())
 }
 
 pub fn clear_custom_media(state: &str) -> Result<CustomMediaMap, String> {
@@ -91,6 +105,7 @@ pub fn clear_custom_media(state: &str) -> Result<CustomMediaMap, String> {
         return Err(format!("invalid state slot: {state}"));
     }
     let dir = custom_media_dir()?;
+    let _guard = MEDIA_WRITE.lock().unwrap_or_else(|e| e.into_inner());
     if dir.exists() {
         for (ext, _) in ALLOWED_EXTS {
             let candidate = dir.join(format!("{state}.{ext}"));
@@ -152,5 +167,28 @@ mod tests {
         assert!(save_custom_media("unknown", "gif", b"123").is_err());
         assert!(save_custom_media("done", "exe", b"123").is_err());
         assert!(save_custom_media("done", "gif", b"").is_err());
+    }
+
+    #[test]
+    fn failed_replacement_preserves_old_image() {
+        let dir = std::env::temp_dir().join(format!("agentbell-media-test-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let previous = dir.join("done.gif");
+        let target = dir.join("done.png");
+        fs::write(&previous, b"previous").unwrap();
+        fs::create_dir(&target).unwrap();
+
+        assert!(replace_slot(&dir, "done", "png", b"new").is_err());
+        assert_eq!(fs::read(&previous).unwrap(), b"previous");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+
+        fs::remove_dir(&target).unwrap();
+        replace_slot(&dir, "done", "png", b"new").unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"new");
+        assert!(!previous.exists());
+
+        replace_slot(&dir, "done", "png", b"replacement").unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"replacement");
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

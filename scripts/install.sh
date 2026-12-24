@@ -83,6 +83,7 @@ if [ ! -f "$SRC_DIR/agentbell" ] || [ ! -f "$SRC_DIR/agentbell-overlay" ]; then
 fi
 
 mkdir -p "$INSTALL_DIR"
+INSTALL_DIR="$(cd "$INSTALL_DIR" && pwd -P)"
 # Replace atomically so overwriting a running binary on Linux never fails with "Text file busy"
 cp "$SRC_DIR/agentbell" "$INSTALL_DIR/agentbell.tmp"
 chmod +x "$INSTALL_DIR/agentbell.tmp"
@@ -128,12 +129,41 @@ Terminal=false
 X-GNOME-Autostart-enabled=true
 EOF
 
-  if pgrep -x agentbell-overlay >/dev/null 2>&1; then
-    pkill -x agentbell-overlay >/dev/null 2>&1 || true
-    sleep 0.3
-  fi
-  nohup env GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 "$INSTALL_DIR/agentbell-overlay" >/dev/null 2>&1 &
-  echo "[agentbell] Started AgentBell in the background (check your top bar / system tray)."
+  # Match the installed executable, including a process still using the previous binary.
+  overlay="$INSTALL_DIR/agentbell-overlay"
+  for exe in /proc/[0-9]*/exe; do
+    running="$(readlink "$exe" 2>/dev/null)" || continue
+    case "$running" in
+      "$overlay"|"$overlay (deleted)")
+        pid=${exe#/proc/}
+        kill "${pid%/exe}" 2>/dev/null || true
+        for attempt in 1 2 3 4 5 6 7 8 9 10; do
+          [ "$(readlink "$exe" 2>/dev/null || true)" = "$running" ] || break
+          sleep 0.2
+        done
+        if [ "$(readlink "$exe" 2>/dev/null || true)" = "$running" ]; then
+          echo "[agentbell] Files installed, but the previous overlay did not stop." >&2
+          exit 1
+        fi
+        ;;
+    esac
+  done
+
+  nohup env GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 "$overlay" </dev/null >/dev/null 2>&1 &
+  overlay_pid=$!
+  for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    if [ "$(readlink "/proc/$overlay_pid/exe" 2>/dev/null || true)" = "$overlay" ] &&
+       "$INSTALL_DIR/agentbell" status >/dev/null 2>&1 &&
+       [ "$(readlink "/proc/$overlay_pid/exe" 2>/dev/null || true)" = "$overlay" ]; then
+      echo "[agentbell] Started AgentBell in the background (check your top bar / system tray)."
+      break
+    fi
+    if [ "$attempt" = 10 ] || ! kill -0 "$overlay_pid" 2>/dev/null; then
+      echo "[agentbell] Files installed, but the new overlay did not become ready (check the desktop session and port)." >&2
+      exit 1
+    fi
+    sleep 0.2
+  done
 elif [ "$OS" = "Darwin" ]; then
   EXE_ESCAPED="$(printf '%s' "$INSTALL_DIR/agentbell-overlay" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')"
   LAUNCH_AGENTS_DIR="$HOME/Library/LaunchAgents"

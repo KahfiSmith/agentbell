@@ -331,33 +331,89 @@ fn make_temp_dir() -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-fn restart_overlay_hint(overlay_dst: &Path) {
-    #[cfg(target_os = "linux")]
+#[cfg(target_os = "linux")]
+fn restart_overlay(overlay_dst: &Path, release_tag: &str) -> Result<bool, String> {
+    use std::ffi::OsString;
+    use std::process::Stdio;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    let executable =
+        fs::canonicalize(overlay_dst).map_err(|e| format!("resolve installed overlay: {e}"))?;
+    let mut previous = OsString::from(executable.as_os_str());
+    previous.push(" (deleted)");
+    let mut restarted = false;
+    for entry in fs::read_dir("/proc")
+        .map_err(|e| format!("list running processes: {e}"))?
+        .flatten()
     {
-        let was_running = Command::new("pgrep")
-            .args(["-x", "agentbell-overlay"])
+        let pid = entry.file_name();
+        if pid
+            .to_str()
+            .and_then(|name| name.parse::<u32>().ok())
+            .is_none()
+        {
+            continue;
+        }
+        let link = entry.path().join("exe");
+        let Ok(running) = fs::read_link(&link) else {
+            continue;
+        };
+        if running != executable && running.as_os_str() != previous {
+            continue;
+        }
+        restarted = true;
+        Command::new("kill")
+            .arg(&pid)
+            .stderr(Stdio::null())
             .status()
-            .map(|s| s.success())
-            .unwrap_or(false);
-        if was_running {
-            let _ = Command::new("pkill")
-                .args(["-x", "agentbell-overlay"])
-                .status();
-            let _ = Command::new(overlay_dst)
-                .env("GDK_BACKEND", "x11")
-                .env("WEBKIT_DISABLE_COMPOSITING_MODE", "1")
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn();
-            println!("Restarted agentbell-overlay.");
-            return;
+            .map_err(|e| format!("signal previous overlay: {e}"))?;
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while fs::read_link(&link).is_ok_and(|path| path == running) {
+            if Instant::now() >= deadline {
+                return Err("the previous overlay did not stop".into());
+            }
+            thread::sleep(Duration::from_millis(100));
         }
     }
-    #[cfg(not(target_os = "linux"))]
-    let _ = overlay_dst;
+    if !restarted {
+        return Ok(false);
+    }
 
-    println!("Restart AgentBell from your system tray / launcher to use the new version.");
+    let mut child = Command::new(overlay_dst)
+        .env("GDK_BACKEND", "x11")
+        .env("WEBKIT_DISABLE_COMPOSITING_MODE", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("start the new overlay: {e}"))?;
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let port = agentbell_protocol::resolve_port();
+    let expected = parse_semver(release_tag);
+    loop {
+        let health = crate::client::send_request(port, "GET", "/v1/health", None)
+            .ok()
+            .filter(|response| response.status == 200)
+            .and_then(|response| {
+                serde_json::from_str::<agentbell_protocol::HealthResponse>(&response.body).ok()
+            });
+        if let Some(status) = child
+            .try_wait()
+            .map_err(|e| format!("check the new overlay: {e}"))?
+        {
+            return Err(format!("the new overlay exited with {status}"));
+        }
+        if health.is_some_and(|info| {
+            info.status == "ok" && expected.is_some() && parse_semver(&info.version) == expected
+        }) {
+            return Ok(true);
+        }
+        if Instant::now() >= deadline {
+            return Err("the new overlay did not report the installed version".into());
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
 }
 
 pub fn run_update(opts: UpdateOptions) -> Result<(), String> {
@@ -446,7 +502,14 @@ pub fn run_update(opts: UpdateOptions) -> Result<(), String> {
             release.tag_name,
             install_dir.display()
         );
-        restart_overlay_hint(&overlay_dst);
+        #[cfg(target_os = "linux")]
+        if restart_overlay(&overlay_dst, &release.tag_name)
+            .map_err(|e| format!("Binaries were updated, but the overlay restart failed: {e}"))?
+        {
+            println!("Restarted agentbell-overlay.");
+            return Ok(());
+        }
+        println!("Open AgentBell from your launcher to use the new version.");
         Ok(())
     })();
 

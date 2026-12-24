@@ -25,7 +25,7 @@ Terminal AI CLI (Antigravity / Claude Code / Gemini / Codex / wrap)
 | Scripts | `scripts/` | One-line release installers (`install.sh`, `install.ps1`), per-OS source installers (`install-linux.sh`, `install-macos.sh`, `install-windows.ps1`), Linux dev launcher (`run-linux.sh`), and doc checker (`check-docs.mjs`) |
 
 The system tray uses a dedicated transparent bell mark in `apps/overlay/src-tauri/icons/tray.png`. The application and desktop launchers use the app icon.
-Linux release archives include `agentbell.png`; the installer places it in the user's hicolor icon theme and both desktop entries reference `Icon=agentbell`. Runtime autostart writes the same icon name.
+Linux release archives include `agentbell.png`; the installer places it in the user's hicolor icon theme and both desktop entries reference `Icon=agentbell`. Runtime autostart writes the same icon name. Linux installers restart the overlay at the selected install path and check that it responds before reporting startup. The CLI updater restarts that overlay when it was running and checks its reported version.
 
 Closing Settings hides its window while the daemon keeps running. The tray and CLI reuse that window on the UI thread. On Linux with X11 or XWayland, the overlay refreshes the window's X11 user time and requests activation after showing it.
 
@@ -45,7 +45,7 @@ apps/overlay/src       -> Tauri IPC (`invoke` / `listen`) matching `crates/proto
 | Platform | Overlay & Autostart Strategy | Notes |
 |---|---|---|
 | Linux (GNOME Wayland / X11) | Tauri v2 via XWayland (`GDK_BACKEND=x11`) + GTK/Cairo rounded mask + `~/.config/autostart/agentbell.desktop` | Verified live on Fedora GNOME; `scripts/run-linux.sh` and `scripts/install-linux.sh` handle Wayland/XWayland flags automatically. |
-| macOS | Tauri v2 native overlay + Menu Bar tray + `~/Library/LaunchAgents/dev.agentbell.overlay.plist` | Built & verified in `macos-latest` CI matrix & Release workflow; live desktop testing pending. |
+| macOS | Tauri v2 native overlay + Menu Bar tray + `~/Library/LaunchAgents/dev.agentbell.overlay.plist` | Source installation is available. CI defines a macOS job, and release packaging for macOS is disabled. Live desktop testing is pending. |
 | Windows | Tauri v2 native overlay + System Tray + `%APPDATA%\...\Startup\AgentBell.vbs` | Built & verified in `windows-latest` CI matrix & Release workflow; live desktop testing pending. |
 
 ## Architecture Decision Records (ADRs)

@@ -61,7 +61,7 @@ function BellBuddy({ state }: { state: VisualState }) {
     <svg
       aria-hidden="true"
       className={`cartoon-svg cartoon-svg--${state}`}
-      viewBox="0 0 64 64"
+      viewBox="2 0 60 60"
       fill="none"
     >
       <circle cx="32" cy="13" r="5" fill={color} />
@@ -76,8 +76,8 @@ function BellBuddy({ state }: { state: VisualState }) {
       <path d="M19 29c1-5 4-8 8-10" stroke="#f4f7f9" strokeWidth="2.5" strokeLinecap="round" opacity=".65" />
       <path d="M18 40h3m22 0h3" stroke="#151924" strokeWidth="3" strokeLinecap="round" opacity=".2" />
       <path d={BELL_FACE[state]} stroke="#151924" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
-      {state === "done" && <path d="M53 9v8m-4-4h8" stroke="#f4c475" strokeWidth="2.5" strokeLinecap="round" />}
-      {state === "needs_input" && <path d="M54 9v5m0 4h.01" stroke="#f4c475" strokeWidth="3" strokeLinecap="round" />}
+      {state === "done" && <path d="M52 14v8m-4-4h8" stroke="#f4c475" strokeWidth="2.5" strokeLinecap="round" />}
+      {state === "needs_input" && <path d="M53 12v5m0 4h.01" stroke="#f4c475" strokeWidth="3" strokeLinecap="round" />}
     </svg>
   );
 }
@@ -95,7 +95,7 @@ function MochiCat({ state }: { state: VisualState }) {
     <svg
       aria-hidden="true"
       className={`cartoon-svg cartoon-svg--${state}`}
-      viewBox="0 0 64 64"
+      viewBox="2 0 60 60"
       fill="none"
     >
       <path
@@ -111,7 +111,7 @@ function MochiCat({ state }: { state: VisualState }) {
       <path d="M14 40h5m26 0h5" stroke="#eea0ad" strokeWidth="3.5" strokeLinecap="round" />
       <path d="M31 37h2" stroke="#b36f7a" strokeWidth="2.5" strokeLinecap="round" />
       <path d={CAT_FACE[state]} stroke="#322936" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-      {state === "done" && <path d="M57 17v8m-4-4h8" stroke="#79d8ab" strokeWidth="2.5" strokeLinecap="round" />}
+      {state === "done" && <path d="M57 17v8m-3-4h6" stroke="#79d8ab" strokeWidth="2.5" strokeLinecap="round" />}
       {state === "needs_input" && <path d="M58 15v5m0 4h.01" stroke="#f4c475" strokeWidth="3" strokeLinecap="round" />}
     </svg>
   );

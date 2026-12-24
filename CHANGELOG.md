@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Separate per-OS release installers (`scripts/install-linux.sh`, `scripts/install-macos.sh`, `scripts/install-windows.ps1`) and OS-specific installation sections in `README.md`.
+- Linux desktop app launcher (`~/.local/share/applications/agentbell.desktop`) and `128x128` icon install (`~/.local/share/icons/hicolor/128x128/apps/agentbell.png`) in `scripts/install-linux.sh`.
 - Redesigned iconic **Minimal Buddy Mark** application and system tray icon (`icon.png` 128×128 and multi-size Windows `icon.ico`).
 - Click anywhere on the notification toast to dismiss it immediately.
 - Live thumbnail previews in Settings for each notification slot, `.jpg`/`.jpeg` custom media support, 4 synthesized chime presets (`soft_bell`, `classic_ding`, `arcade_pop`, `subtle_tick`), and a volume slider.

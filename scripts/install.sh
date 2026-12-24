@@ -94,8 +94,15 @@ mv -f "$INSTALL_DIR/agentbell-overlay.tmp" "$INSTALL_DIR/agentbell-overlay"
 
 if [ "$OS" = "Linux" ]; then
   AUTOSTART_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/autostart"
-  APPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-  mkdir -p "$AUTOSTART_DIR" "$APPS_DIR"
+  DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}"
+  APPS_DIR="$DATA_DIR/applications"
+  ICON_DIR="$DATA_DIR/icons/hicolor/128x128/apps"
+  mkdir -p "$AUTOSTART_DIR" "$APPS_DIR" "$ICON_DIR"
+  if [ -f "$SRC_DIR/agentbell.png" ]; then
+    cp "$SRC_DIR/agentbell.png" "$ICON_DIR/agentbell.png"
+  else
+    echo "[agentbell] This release archive has no icon asset; the desktop may show a generic icon." >&2
+  fi
 
   cat > "$APPS_DIR/agentbell.desktop" <<EOF
 [Desktop Entry]
@@ -104,6 +111,7 @@ Version=1.0
 Name=AgentBell
 Comment=Animated desktop notification companion for terminal AI agents
 Exec=env GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 "$INSTALL_DIR/agentbell-overlay"
+Icon=agentbell
 Terminal=false
 Categories=Development;Utility;
 EOF
@@ -115,6 +123,7 @@ Version=1.0
 Name=AgentBell
 Comment=Animated desktop notification companion for terminal AI agents
 Exec=env GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 "$INSTALL_DIR/agentbell-overlay"
+Icon=agentbell
 Terminal=false
 X-GNOME-Autostart-enabled=true
 EOF

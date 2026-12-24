@@ -25,6 +25,7 @@ Every non-trivial feature, protocol change, or CLI adapter follows the 6-stage S
 Trivial changes (typos, single-file non-security bug fixes) may fast-track directly to **Code + Evidence** in the handoff summary.
 
 ### Implemented Specs
+- [Linux Desktop Icons](specs/linux-desktop-icons/01-spec.md) — Package and install the AgentBell icon for Linux application and autostart launchers.
 - [Settings Reopen and Focus](specs/settings-reopen-focus/01-spec.md) — Reuse the Settings window and present it in front when reopened from the tray or CLI.
 - [Larger Desktop Tray Icon](specs/larger-tray-icon/01-spec.md) — A transparent bell mark sized for the desktop panel.
 - [Repository Audit Fixes](specs/audit-regressions/01-spec.md) — Hooks, session status, toast duration, and monitor positioning regressions.

@@ -61,6 +61,9 @@ jobs:
           mkdir -p "$STAGE"
           cp target/release/agentbell "$STAGE/"
           cp target/release/agentbell-overlay "$STAGE/"
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            cp apps/overlay/src-tauri/icons/icon.png "$STAGE/agentbell.png"
+          fi
           cp README.md LICENSE "$STAGE/"
           tar -czf "dist/agentbell-${TAG}-${{ matrix.artifact_target }}.tar.gz" -C dist "agentbell-${TAG}-${{ matrix.artifact_target }}"
 

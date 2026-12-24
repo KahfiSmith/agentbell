@@ -64,6 +64,7 @@ Version=1.0\n\
 Name=AgentBell\n\
 Comment=Animated desktop notification companion for terminal AI agents\n\
 Exec=env GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 \"{escaped}\"\n\
+Icon=agentbell\n\
 Terminal=false\n\
 X-GNOME-Autostart-enabled=true\n"
     )
@@ -155,6 +156,7 @@ mod tests {
             render_linux_desktop_entry(Path::new("/home/user/My Projects/agentbell-overlay"));
         assert!(entry.contains("[Desktop Entry]"));
         assert!(entry.contains("X-GNOME-Autostart-enabled=true"));
+        assert!(entry.contains("Icon=agentbell\n"));
         assert!(entry.contains("\"/home/user/My Projects/agentbell-overlay\""));
     }
 

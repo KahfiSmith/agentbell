@@ -25,6 +25,7 @@ Terminal AI CLI (Antigravity / Claude Code / Gemini / Codex / wrap)
 | Scripts | `scripts/` | One-line release installers (`install.sh`, `install.ps1`), per-OS source installers (`install-linux.sh`, `install-macos.sh`, `install-windows.ps1`), Linux dev launcher (`run-linux.sh`), and doc checker (`check-docs.mjs`) |
 
 The system tray uses a dedicated transparent bell mark in `apps/overlay/src-tauri/icons/tray.png`. The application and desktop launchers use the app icon.
+Linux release archives include `agentbell.png`; the installer places it in the user's hicolor icon theme and both desktop entries reference `Icon=agentbell`. Runtime autostart writes the same icon name.
 
 Closing Settings hides its window while the daemon keeps running. The tray and CLI reuse that window on the UI thread. On Linux with X11 or XWayland, the overlay refreshes the window's X11 user time and requests activation after showing it.
 

@@ -227,9 +227,7 @@ fn parse_codex_notify_event(raw_json: &str) -> AgentEvent {
         .and_then(|v| v.get("thread-id"))
         .and_then(|v| v.as_str())
         .map(|id| format!("codex-{id}"))
-        .unwrap_or_else(|| {
-            default_session_id("codex", std::env::current_dir().ok().as_deref())
-        });
+        .unwrap_or_else(|| default_session_id("codex", std::env::current_dir().ok().as_deref()));
 
     let message = parsed
         .as_ref()

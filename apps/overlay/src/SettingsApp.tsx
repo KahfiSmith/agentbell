@@ -11,7 +11,6 @@ import type {
   CustomMediaMap,
   OverlayPosition,
   SoundPreset,
-  VisualState,
 } from "./types";
 
 const SETTINGS_EVENT = "agentbell://settings";
@@ -53,7 +52,7 @@ const POSITION_OPTIONS: { value: OverlayPosition; label: string }[] = [
   { value: "bottom_right", label: "Bottom Right" },
 ];
 
-const CUSTOM_SLOTS: { key: VisualState; label: string }[] = [
+const NOTIFICATION_STATES: { key: AgentState; label: string }[] = [
   { key: "done", label: "Finished" },
   { key: "needs_input", label: "Input Needed" },
   { key: "running", label: "Generating" },
@@ -144,7 +143,7 @@ export function SettingsApp() {
   };
 
   const handleUploadGif = async (
-    slot: VisualState,
+    slot: AgentState,
     event: ChangeEvent<HTMLInputElement>,
   ) => {
     const file = event.target.files?.[0];
@@ -170,7 +169,7 @@ export function SettingsApp() {
     }
   };
 
-  const handleClearSlot = async (slot: VisualState) => {
+  const handleClearSlot = async (slot: AgentState) => {
     if (!isTauriRuntime()) return;
     try {
       const updated = await invoke<CustomMediaMap>("clear_custom_media", {
@@ -377,45 +376,56 @@ export function SettingsApp() {
         )}
 
         <div className="slot-grid">
-          {CUSTOM_SLOTS.map(({ key, label }) => {
+          {NOTIFICATION_STATES.map(({ key, label }) => {
             const customSrc = customMedia.slots[key];
             const hasCustom = Boolean(customSrc);
             return (
               <div key={key} className="slot-item">
                 <div className="slot-left">
                   <div className="slot-thumb">
-                    <CartoonStage
-                      state={key}
-                      theme={isMinimal ? "bell_buddy" : theme}
-                      customSrc={customSrc}
-                      poked={false}
-                      onPoke={() => {
-                        if (key !== "idle") handleTest(key);
-                      }}
-                    />
+                    {isMinimal ? (
+                      <button
+                        type="button"
+                        className="status-preview-btn"
+                        aria-label={`Test ${label.toLowerCase()} notification`}
+                        onClick={() => handleTest(key)}
+                      >
+                        <StatusIcon state={key} />
+                      </button>
+                    ) : (
+                      <CartoonStage
+                        state={key}
+                        theme={theme}
+                        customSrc={customSrc}
+                        poked={false}
+                        onPoke={() => handleTest(key)}
+                      />
+                    )}
                   </div>
                   <span className="slot-name">{label}</span>
                 </div>
-                <div className="slot-btns">
-                  <label className="upload-btn">
-                    {hasCustom ? "Change" : "Pick Media"}
-                    <input
-                      type="file"
-                      accept="image/gif,image/webp,image/png,image/apng,image/jpeg"
-                      onChange={(e) => void handleUploadGif(key, e)}
-                    />
-                  </label>
-                  {hasCustom && (
-                    <button
-                      type="button"
-                      className="reset-btn"
-                      title="Reset to built-in cartoon"
-                      onClick={() => void handleClearSlot(key)}
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
+                {!isMinimal && (
+                  <div className="slot-btns">
+                    <label className="upload-btn">
+                      {hasCustom ? "Change" : "Pick Media"}
+                      <input
+                        type="file"
+                        accept="image/gif,image/webp,image/png,image/apng,image/jpeg"
+                        onChange={(e) => void handleUploadGif(key, e)}
+                      />
+                    </label>
+                    {hasCustom && (
+                      <button
+                        type="button"
+                        className="reset-btn"
+                        title="Reset to built-in cartoon"
+                        onClick={() => void handleClearSlot(key)}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}

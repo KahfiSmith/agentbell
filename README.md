@@ -34,7 +34,7 @@ Works **100% locally** on Linux, macOS, and Windows (no account, no cloud, no ho
 ## Quick Start
 
 1. Check that the **AgentBell icon** is in your **top bar / system tray**.
-2. Connect your AI CLIs:
+2. Connect your AI CLIs (then **restart any already-open CLI session** so hooks reload):
    ```bash
    agentbell setup
    ```
@@ -45,17 +45,23 @@ Works **100% locally** on Linux, macOS, and Windows (no account, no cloud, no ho
 
 ## Supported AI CLIs
 
-| Level | Tools | Setup |
-| :--- | :--- | :--- |
-| **Auto-Setup** | **Antigravity CLI**, **Claude Code**, **Gemini CLI**, **OpenCode**, **Codex CLI** | `agentbell setup` *(auto-detects & backs up config)* |
-| **Custom Hook** | Any hook-capable CLI, `tmux`, editor plugins | `agentbell emit --agent <name> --state done` |
-| **Any Command** | `cargo build`, `npm test`, `docker build`, etc. | `agentbell wrap -- <command>` |
+| CLI | Config Path | Command | Events |
+| :--- | :--- | :--- | :--- |
+| **Antigravity CLI** | `~/.gemini/config/plugins/agentbell/hooks.json` | `agentbell setup --target antigravity` | `PreInvocation`, `Stop` (`--cli-only`) |
+| **Claude Code** | `~/.claude/settings.json` | `agentbell setup --target claude` | `Stop`, `Notification` |
+| **Gemini CLI** | `~/.gemini/settings.json` | `agentbell setup --target gemini` | `BeforeAgent`, `AfterAgent`, `Notification` |
+| **OpenCode** | `~/.config/opencode/plugins/agentbell.js` | `agentbell setup --target opencode` | `session.idle`, `permission.asked`, `session.error` |
+| **Codex CLI** | `~/.codex/config.toml` | `agentbell setup --target codex` | `notify` (`agent-turn-complete`, `approval-requested`) |
+| **Any other CLI / command** | — | `agentbell emit ...` or `agentbell wrap -- <command>` | Custom hook or exit status |
+
+> Run `agentbell setup` without `--target` to auto-detect all installed CLIs and back up existing configs. Restart running CLI sessions (e.g. `codex` / `codex resume`) after setup so the new hook is loaded.
 
 ## Useful Commands
 
 | Command | What It Does |
 | :--- | :--- |
 | `agentbell setup` | Auto-connect supported AI CLIs. |
+| `agentbell setup --target <cli>` | Connect one CLI (`antigravity`, `claude`, `gemini`, `opencode`, `codex`). |
 | `agentbell setup --dry-run` | Preview hook changes without editing files. |
 | `agentbell setup --uninstall` | Remove AgentBell hooks. |
 | `agentbell hook-snippet <target>` | Print hook snippet (`antigravity`, `claude`, `gemini`, `opencode`, `codex`, `generic`). |
@@ -72,7 +78,7 @@ Works **100% locally** on Linux, macOS, and Windows (no account, no cloud, no ho
 | :--- | :--- |
 | **Check for a new version** | `agentbell update --check` |
 | **Install latest release** | `agentbell update` |
-| **Update from source** *(before first GitHub Release)* | Quit from tray → `git pull` → re-run your OS installer |
+| **Update from source** *(contributors / macOS)* | Quit from tray → `git pull` → re-run your OS installer |
 
 > Settings and AI CLI hooks are preserved across updates.
 

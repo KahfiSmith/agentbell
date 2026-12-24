@@ -1,11 +1,13 @@
 mod client;
 mod setup;
 mod snippets;
+mod update;
 
 use agentbell_protocol::{resolve_port, AgentEvent, AgentState};
 use clap::{Parser, Subcommand, ValueEnum};
 use setup::{SetupOptions, SetupTarget};
 use snippets::HookTarget;
+use update::UpdateOptions;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{IsTerminal, Read};
 use std::path::Path;
@@ -135,6 +137,17 @@ enum Commands {
     HookSnippet {
         #[arg(value_enum)]
         target: HookTarget,
+    },
+
+    /// Check for and install the latest AgentBell release from GitHub
+    Update {
+        /// Only check if a newer version is available without downloading
+        #[arg(long)]
+        check: bool,
+
+        /// Skip confirmation prompt
+        #[arg(short = 'y', long)]
+        yes: bool,
     },
 }
 
@@ -370,6 +383,16 @@ fn main() -> ExitCode {
             println!("{}", snippets::render_snippet(target));
             ExitCode::SUCCESS
         }
+        Commands::Update { check, yes } => match update::run_update(UpdateOptions {
+            check_only: check,
+            yes,
+        }) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("agentbell: {err}");
+                ExitCode::FAILURE
+            }
+        },
     }
 }
 

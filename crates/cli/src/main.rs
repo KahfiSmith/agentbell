@@ -139,6 +139,13 @@ enum Commands {
         target: HookTarget,
     },
 
+    /// Handle a Codex CLI `notify` JSON payload (used by `agentbell setup --target codex`)
+    #[command(hide = true)]
+    CodexNotify {
+        /// JSON payload passed as the final argument by Codex CLI
+        payload: Option<String>,
+    },
+
     /// Check for and install the latest AgentBell release from GitHub
     Update {
         /// Only check if a newer version is available without downloading
@@ -182,6 +189,63 @@ fn is_desktop_or_ide_hook_payload(raw_stdin: &str) -> bool {
         }
     }
     false
+}
+
+fn truncate_chars(input: &str, max_chars: usize) -> String {
+    let trimmed = input.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut chars = trimmed.chars();
+    let collected: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        format!("{collected}…")
+    } else {
+        collected
+    }
+}
+
+fn parse_codex_notify_event(raw_json: &str) -> AgentEvent {
+    let parsed = serde_json::from_str::<serde_json::Value>(raw_json).ok();
+    let event_type = parsed
+        .as_ref()
+        .and_then(|v| v.get("type"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("agent-turn-complete");
+
+    let (state, fallback_msg) = match event_type {
+        "approval-requested" => (AgentState::NeedsInput, "Awaiting approval"),
+        _ => (AgentState::Done, "Prompt finished"),
+    };
+
+    let cwd_label = parsed
+        .as_ref()
+        .and_then(|v| v.get("cwd"))
+        .and_then(|v| v.as_str())
+        .and_then(|p| Path::new(p).file_name())
+        .map(|n| n.to_string_lossy().into_owned());
+
+    let session_id = parsed
+        .as_ref()
+        .and_then(|v| v.get("thread-id"))
+        .and_then(|v| v.as_str())
+        .map(|id| format!("codex-{id}"))
+        .unwrap_or_else(|| {
+            default_session_id("codex", std::env::current_dir().ok().as_deref())
+        });
+
+    let message = parsed
+        .as_ref()
+        .and_then(|v| v.get("last-assistant-message"))
+        .and_then(|v| v.as_str())
+        .map(|m| truncate_chars(m, 80))
+        .filter(|m| !m.is_empty())
+        .unwrap_or_else(|| fallback_msg.to_string());
+
+    AgentEvent {
+        session_id,
+        agent: "codex".to_string(),
+        state,
+        label: cwd_label.or_else(default_label),
+        message: Some(message),
+    }
 }
 
 fn should_skip_for_cli_only() -> bool {
@@ -383,6 +447,15 @@ fn main() -> ExitCode {
             println!("{}", snippets::render_snippet(target));
             ExitCode::SUCCESS
         }
+        Commands::CodexNotify { payload } => {
+            let event = parse_codex_notify_event(payload.as_deref().unwrap_or(""));
+            if let Ok(event) = event.normalized() {
+                if let Err(err) = client::post_event(port, &event) {
+                    eprintln!("agentbell: {err}");
+                }
+            }
+            ExitCode::SUCCESS
+        }
         Commands::Update { check, yes } => match update::run_update(UpdateOptions {
             check_only: check,
             yes,
@@ -423,5 +496,21 @@ mod tests {
         assert!(is_desktop_or_ide_hook_payload(desktop_payload));
         assert!(is_desktop_or_ide_hook_payload(ide_payload));
         assert!(!is_desktop_or_ide_hook_payload(""));
+    }
+
+    #[test]
+    fn codex_notify_maps_turn_complete_and_approval_events() {
+        let done_payload = r#"{"type":"agent-turn-complete","thread-id":"t1","cwd":"/tmp/my-app","last-assistant-message":"All tests passing!"}"#;
+        let done_ev = parse_codex_notify_event(done_payload);
+        assert_eq!(done_ev.agent, "codex");
+        assert_eq!(done_ev.state, AgentState::Done);
+        assert_eq!(done_ev.session_id, "codex-t1");
+        assert_eq!(done_ev.label.as_deref(), Some("my-app"));
+        assert_eq!(done_ev.message.as_deref(), Some("All tests passing!"));
+
+        let approval_payload = r#"{"type":"approval-requested","cwd":"/tmp/api"}"#;
+        let approval_ev = parse_codex_notify_event(approval_payload);
+        assert_eq!(approval_ev.state, AgentState::NeedsInput);
+        assert_eq!(approval_ev.message.as_deref(), Some("Awaiting approval"));
     }
 }

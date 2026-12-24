@@ -10,12 +10,18 @@ pub enum SetupTarget {
     Auto,
     Antigravity,
     Claude,
+    Gemini,
+    Opencode,
+    Codex,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ConcreteTarget {
     Antigravity,
     Claude,
+    Gemini,
+    Opencode,
+    Codex,
 }
 
 impl ConcreteTarget {
@@ -23,6 +29,9 @@ impl ConcreteTarget {
         match self {
             Self::Antigravity => "Antigravity CLI",
             Self::Claude => "Claude Code",
+            Self::Gemini => "Gemini CLI",
+            Self::Opencode => "OpenCode",
+            Self::Codex => "Codex CLI",
         }
     }
 
@@ -35,15 +44,37 @@ impl ConcreteTarget {
                 .join("agentbell")
                 .join("hooks.json"),
             Self::Claude => home.join(".claude").join("settings.json"),
+            Self::Gemini => home.join(".gemini").join("settings.json"),
+            Self::Opencode => resolve_xdg_config_dir(home)
+                .join("opencode")
+                .join("plugins")
+                .join("agentbell.js"),
+            Self::Codex => home.join(".codex").join("config.toml"),
         }
     }
 
-    fn detect_dir(self, home: &Path) -> PathBuf {
+    fn is_detected(self, home: &Path) -> bool {
         match self {
-            Self::Antigravity => home.join(".gemini").join("config"),
-            Self::Claude => home.join(".claude"),
+            Self::Antigravity => home.join(".gemini").join("config").exists(),
+            Self::Claude => home.join(".claude").exists(),
+            // Distinguish Gemini CLI from Antigravity CLI (both share ~/.gemini).
+            Self::Gemini => {
+                let dir = home.join(".gemini");
+                dir.join("settings.json").exists()
+                    || dir.join("oauth_creds.json").exists()
+                    || dir.join("google_accounts.json").exists()
+            }
+            Self::Opencode => resolve_xdg_config_dir(home).join("opencode").exists(),
+            Self::Codex => home.join(".codex").exists(),
         }
     }
+}
+
+fn resolve_xdg_config_dir(home: &Path) -> PathBuf {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| home.join(".config"))
 }
 
 pub struct SetupOptions {
@@ -60,7 +91,7 @@ pub fn run_setup(opts: SetupOptions) -> Result<(), String> {
     if targets.is_empty() {
         println!("No supported AI CLI config directories detected.");
         println!(
-            "Tip: pass --target antigravity or --target claude, or use `agentbell wrap -- <cmd>`."
+            "Tip: pass --target <antigravity|claude|gemini|opencode|codex>, or use `agentbell wrap -- <cmd>`."
         );
         return Ok(());
     }
@@ -132,14 +163,43 @@ fn resolve_targets(home: &Path, target: SetupTarget) -> Vec<ConcreteTarget> {
     match target {
         SetupTarget::Antigravity => vec![ConcreteTarget::Antigravity],
         SetupTarget::Claude => vec![ConcreteTarget::Claude],
-        SetupTarget::Auto => [ConcreteTarget::Antigravity, ConcreteTarget::Claude]
-            .into_iter()
-            .filter(|t| t.detect_dir(home).exists())
-            .collect(),
+        SetupTarget::Gemini => vec![ConcreteTarget::Gemini],
+        SetupTarget::Opencode => vec![ConcreteTarget::Opencode],
+        SetupTarget::Codex => vec![ConcreteTarget::Codex],
+        SetupTarget::Auto => [
+            ConcreteTarget::Antigravity,
+            ConcreteTarget::Claude,
+            ConcreteTarget::Gemini,
+            ConcreteTarget::Opencode,
+            ConcreteTarget::Codex,
+        ]
+        .into_iter()
+        .filter(|t| t.is_detected(home))
+        .collect(),
     }
 }
 
+fn backup_file(path: &Path, ext_prefix: &str) -> Result<(), String> {
+    if !path.exists() {
+        return Ok(());
+    }
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let backup = path.with_extension(format!("{ext_prefix}.{ts}.agentbell.bak"));
+    fs::copy(path, &backup)
+        .map_err(|e| format!("backup {} -> {}: {e}", path.display(), backup.display()))?;
+    Ok(())
+}
+
 fn apply_to_file(target: ConcreteTarget, path: &Path, uninstall: bool) -> Result<(), String> {
+    match target {
+        ConcreteTarget::Opencode => return apply_opencode_plugin(path, uninstall),
+        ConcreteTarget::Codex => return apply_codex_config(path, uninstall),
+        ConcreteTarget::Antigravity | ConcreteTarget::Claude | ConcreteTarget::Gemini => {}
+    }
+
     let mut root: Value = if path.exists() {
         let raw = fs::read_to_string(path).map_err(|e| format!("read {}: {e}", path.display()))?;
         if raw.trim().is_empty() {
@@ -189,25 +249,153 @@ fn apply_to_file(target: ConcreteTarget, path: &Path, uninstall: bool) -> Result
                 merge_claude_hooks(&mut root)?;
             }
         }
+        ConcreteTarget::Gemini => {
+            if uninstall {
+                remove_gemini_hooks(&mut root)?;
+            } else {
+                merge_gemini_hooks(&mut root)?;
+            }
+        }
+        ConcreteTarget::Opencode | ConcreteTarget::Codex => unreachable!(),
     }
 
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("create dir {}: {e}", parent.display()))?;
     }
 
-    if path.exists() {
-        let ts = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        let backup = path.with_extension(format!("json.{ts}.agentbell.bak"));
-        fs::copy(path, &backup)
-            .map_err(|e| format!("backup {} -> {}: {e}", path.display(), backup.display()))?;
-    }
+    backup_file(path, "json")?;
 
     let pretty = serde_json::to_string_pretty(&root).map_err(|e| format!("serialize JSON: {e}"))?;
     fs::write(path, format!("{pretty}\n")).map_err(|e| format!("write {}: {e}", path.display()))?;
 
+    Ok(())
+}
+
+const OPENCODE_PLUGIN_JS: &str = r#"// Installed by `agentbell setup --target opencode`
+export const AgentBellPlugin = async ({ $ }) => {
+  return {
+    event: async ({ event }) => {
+      try {
+        if (event.type === "session.idle") {
+          await $`agentbell emit --agent opencode --session opencode --state done --message "Prompt finished"`.quiet().nothrow();
+        } else if (event.type === "permission.asked") {
+          await $`agentbell emit --agent opencode --session opencode --state needs_input --message "Awaiting input"`.quiet().nothrow();
+        } else if (event.type === "session.error") {
+          await $`agentbell emit --agent opencode --session opencode --state error --message "Session error"`.quiet().nothrow();
+        }
+      } catch {
+        // Never interrupt OpenCode if AgentBell is unavailable.
+      }
+    },
+  };
+};
+"#;
+
+fn apply_opencode_plugin(path: &Path, uninstall: bool) -> Result<(), String> {
+    if uninstall {
+        if path.exists() {
+            fs::remove_file(path).map_err(|e| format!("remove {}: {e}", path.display()))?;
+        }
+        return Ok(());
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("create dir {}: {e}", parent.display()))?;
+    }
+    fs::write(path, OPENCODE_PLUGIN_JS).map_err(|e| format!("write {}: {e}", path.display()))?;
+    Ok(())
+}
+
+const CODEX_NOTIFY_LINE: &str = r#"notify = ["agentbell", "codex-notify"]"#;
+
+fn merge_codex_toml(raw: &str) -> Result<String, String> {
+    let mut lines: Vec<String> = raw.lines().map(str::to_string).collect();
+    let first_table_idx = lines
+        .iter()
+        .position(|line| line.trim_start().starts_with('['))
+        .unwrap_or(lines.len());
+
+    if let Some(idx) = lines[..first_table_idx].iter().position(|line| {
+        let trimmed = line.trim_start();
+        !trimmed.starts_with('#')
+            && trimmed
+                .strip_prefix("notify")
+                .is_some_and(|rest| rest.trim_start().starts_with('='))
+    }) {
+        if lines[idx].contains("agentbell") {
+            lines[idx] = CODEX_NOTIFY_LINE.to_string();
+        } else {
+            return Err(
+                "~/.codex/config.toml already has a custom top-level `notify` entry; remove or chain it manually to avoid overwriting"
+                    .to_string(),
+            );
+        }
+    } else {
+        lines.insert(first_table_idx, CODEX_NOTIFY_LINE.to_string());
+        if first_table_idx < lines.len().saturating_sub(1)
+            && !lines[first_table_idx + 1].trim().is_empty()
+        {
+            lines.insert(first_table_idx + 1, String::new());
+        }
+    }
+
+    Ok(format!("{}\n", lines.join("\n")))
+}
+
+fn remove_codex_toml(raw: &str) -> String {
+    let first_table_idx = raw
+        .lines()
+        .position(|line| line.trim_start().starts_with('['))
+        .unwrap_or(usize::MAX);
+
+    let lines: Vec<&str> = raw
+        .lines()
+        .enumerate()
+        .filter(|(idx, line)| {
+            if *idx >= first_table_idx {
+                return true;
+            }
+            let trimmed = line.trim_start();
+            let is_notify = !trimmed.starts_with('#')
+                && trimmed
+                    .strip_prefix("notify")
+                    .is_some_and(|rest| rest.trim_start().starts_with('='));
+            !(is_notify && trimmed.contains("agentbell"))
+        })
+        .map(|(_, line)| line)
+        .collect();
+
+    if lines.is_empty() {
+        String::new()
+    } else {
+        format!("{}\n", lines.join("\n"))
+    }
+}
+
+fn apply_codex_config(path: &Path, uninstall: bool) -> Result<(), String> {
+    let raw = if path.exists() {
+        fs::read_to_string(path).map_err(|e| format!("read {}: {e}", path.display()))?
+    } else {
+        if uninstall {
+            return Ok(());
+        }
+        String::new()
+    };
+
+    let updated = if uninstall {
+        remove_codex_toml(&raw)
+    } else {
+        merge_codex_toml(&raw)?
+    };
+
+    if updated == raw {
+        return Ok(());
+    }
+
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("create dir {}: {e}", parent.display()))?;
+    }
+    backup_file(path, "toml")?;
+    fs::write(path, updated).map_err(|e| format!("write {}: {e}", path.display()))?;
     Ok(())
 }
 
@@ -252,7 +440,7 @@ const CLAUDE_DONE_CMD: &str =
 const CLAUDE_INPUT_CMD: &str =
     "agentbell emit --agent claude --session \"claude-$PPID\" --state needs_input --message \"Awaiting input\"";
 
-fn remove_agentbell_claude_commands(groups: &mut Vec<Value>) {
+fn remove_agentbell_hook_commands(groups: &mut Vec<Value>, prefix: &str) {
     groups.retain_mut(|group| {
         let Some(commands) = group.get_mut("hooks").and_then(Value::as_array_mut) else {
             return true;
@@ -264,7 +452,7 @@ fn remove_agentbell_claude_commands(groups: &mut Vec<Value>) {
             };
             !command
                 .trim_start()
-                .strip_prefix("agentbell emit --agent claude")
+                .strip_prefix(prefix)
                 .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with(char::is_whitespace))
         });
         !commands.is_empty() || original_len == 0
@@ -291,7 +479,7 @@ fn merge_claude_hooks(root: &mut Value) -> Result<(), String> {
             .as_array_mut()
             .ok_or_else(|| format!("'hooks.{event}' must be a JSON array"))?;
 
-        remove_agentbell_claude_commands(list);
+        remove_agentbell_hook_commands(list, "agentbell emit --agent claude");
         list.push(json!({
             "hooks": [
                 {
@@ -310,7 +498,63 @@ fn remove_claude_hooks(root: &mut Value) -> Result<(), String> {
     };
     for event in ["Stop", "Notification"] {
         if let Some(list) = hooks.get_mut(event).and_then(|v| v.as_array_mut()) {
-            remove_agentbell_claude_commands(list);
+            remove_agentbell_hook_commands(list, "agentbell emit --agent claude");
+        }
+    }
+    Ok(())
+}
+
+// Gemini CLI expects valid JSON on stdout from command hooks and timeouts in milliseconds.
+const GEMINI_RUNNING_CMD: &str =
+    "agentbell emit --agent gemini --session \"gemini-$PPID\" --state running --message \"Generating...\" && echo {}";
+const GEMINI_DONE_CMD: &str =
+    "agentbell emit --agent gemini --session \"gemini-$PPID\" --state done --message \"Prompt finished\" && echo {}";
+const GEMINI_INPUT_CMD: &str =
+    "agentbell emit --agent gemini --session \"gemini-$PPID\" --state needs_input --message \"Awaiting input\" && echo {}";
+
+fn merge_gemini_hooks(root: &mut Value) -> Result<(), String> {
+    let obj = root
+        .as_object_mut()
+        .ok_or_else(|| "settings.json root must be a JSON object".to_string())?;
+    let hooks = obj
+        .entry("hooks")
+        .or_insert_with(|| Value::Object(Map::new()))
+        .as_object_mut()
+        .ok_or_else(|| "'hooks' in settings.json must be a JSON object".to_string())?;
+
+    for (event, name, cmd) in [
+        ("BeforeAgent", "agentbell-running", GEMINI_RUNNING_CMD),
+        ("AfterAgent", "agentbell-done", GEMINI_DONE_CMD),
+        ("Notification", "agentbell-input", GEMINI_INPUT_CMD),
+    ] {
+        let list = hooks
+            .entry(event)
+            .or_insert_with(|| Value::Array(Vec::new()))
+            .as_array_mut()
+            .ok_or_else(|| format!("'hooks.{event}' must be a JSON array"))?;
+
+        remove_agentbell_hook_commands(list, "agentbell emit --agent gemini");
+        list.push(json!({
+            "hooks": [
+                {
+                    "name": name,
+                    "type": "command",
+                    "command": cmd,
+                    "timeout": 5000
+                }
+            ]
+        }));
+    }
+    Ok(())
+}
+
+fn remove_gemini_hooks(root: &mut Value) -> Result<(), String> {
+    let Some(hooks) = root.get_mut("hooks").and_then(|h| h.as_object_mut()) else {
+        return Ok(());
+    };
+    for event in ["BeforeAgent", "AfterAgent", "Notification"] {
+        if let Some(list) = hooks.get_mut(event).and_then(|v| v.as_array_mut()) {
+            remove_agentbell_hook_commands(list, "agentbell emit --agent gemini");
         }
     }
     Ok(())
@@ -372,5 +616,44 @@ mod tests {
         remove_claude_hooks(&mut root).unwrap();
         assert_eq!(root["hooks"]["Notification"], json!([custom_group]));
         assert_eq!(root["hooks"]["Stop"], json!([]));
+    }
+
+    #[test]
+    fn merges_and_removes_gemini_hooks_idempotently() {
+        let mut root = json!({});
+        merge_gemini_hooks(&mut root).unwrap();
+        merge_gemini_hooks(&mut root).unwrap();
+
+        assert_eq!(root["hooks"]["BeforeAgent"].as_array().unwrap().len(), 1);
+        assert_eq!(root["hooks"]["AfterAgent"].as_array().unwrap().len(), 1);
+        assert_eq!(root["hooks"]["Notification"].as_array().unwrap().len(), 1);
+
+        remove_gemini_hooks(&mut root).unwrap();
+        assert_eq!(root["hooks"]["BeforeAgent"], json!([]));
+        assert_eq!(root["hooks"]["AfterAgent"], json!([]));
+        assert_eq!(root["hooks"]["Notification"], json!([]));
+    }
+
+    #[test]
+    fn merges_and_removes_codex_notify_preserving_tables() {
+        let original = "model = \"gpt-5\"\n\n[tui]\ntheme = \"dark\"\n";
+        let merged = merge_codex_toml(original).unwrap();
+        let expected_prefix = "model = \"gpt-5\"\n\nnotify = [\"agentbell\", \"codex-notify\"]\n\n[tui]\ntheme = \"dark\"\n";
+        assert_eq!(merged, expected_prefix);
+
+        // Idempotent second run
+        assert_eq!(merge_codex_toml(&merged).unwrap(), expected_prefix);
+
+        // Uninstall restores cleanly without touching [tui]
+        let removed = remove_codex_toml(&merged);
+        assert!(!removed.contains("agentbell"));
+        assert!(removed.contains("[tui]"));
+        assert!(removed.contains("theme = \"dark\""));
+    }
+
+    #[test]
+    fn codex_merge_refuses_to_overwrite_custom_notify() {
+        let custom = "notify = [\"/usr/local/bin/my-hook\"]\n";
+        assert!(merge_codex_toml(custom).is_err());
     }
 }

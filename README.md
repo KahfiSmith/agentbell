@@ -47,8 +47,8 @@ Works **100% locally** on Linux, macOS, and Windows (no account, no cloud, no ho
 
 | Level | Tools | Setup |
 | :--- | :--- | :--- |
-| **Auto-Setup** | **Antigravity CLI**, **Claude Code** | `agentbell setup` *(auto-detects & backs up config)* |
-| **Custom Hook** | **Gemini CLI**, **OpenCode**, **Codex**, `tmux` | `agentbell emit --agent <name> --state done` |
+| **Auto-Setup** | **Antigravity CLI**, **Claude Code**, **Gemini CLI**, **OpenCode**, **Codex CLI** | `agentbell setup` *(auto-detects & backs up config)* |
+| **Custom Hook** | Any hook-capable CLI, `tmux`, editor plugins | `agentbell emit --agent <name> --state done` |
 | **Any Command** | `cargo build`, `npm test`, `docker build`, etc. | `agentbell wrap -- <command>` |
 
 ## Useful Commands
@@ -58,7 +58,7 @@ Works **100% locally** on Linux, macOS, and Windows (no account, no cloud, no ho
 | `agentbell setup` | Auto-connect supported AI CLIs. |
 | `agentbell setup --dry-run` | Preview hook changes without editing files. |
 | `agentbell setup --uninstall` | Remove AgentBell hooks. |
-| `agentbell hook-snippet <target>` | Print hook snippet (`antigravity`, `claude`, `gemini`). |
+| `agentbell hook-snippet <target>` | Print hook snippet (`antigravity`, `claude`, `gemini`, `opencode`, `codex`, `generic`). |
 | `agentbell settings` | Open the **AgentBell Settings** window. |
 | `agentbell show` | Show a preview notification toast. |
 | `agentbell emit --agent <name> --state <state>` | Send an alert (`running`, `needs_input`, `done`, `error`). |

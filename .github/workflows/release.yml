@@ -18,9 +18,11 @@ jobs:
           - os: ubuntu-latest
             artifact_target: linux-x86_64
             ext: tar.gz
-          - os: macos-latest
-            artifact_target: macos-arm64
-            ext: tar.gz
+          # Temporarily disabled: GitHub Actions macos-latest queue timed out at 15m.
+          # Re-enable when macOS runner capacity is available.
+          # - os: macos-latest
+          #   artifact_target: macos-arm64
+          #   ext: tar.gz
           - os: windows-latest
             artifact_target: windows-x86_64
             ext: zip

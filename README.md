@@ -117,6 +117,15 @@ agentbell wrap --agent generic --label "tests" -- sleep 3
 
 Open **Settings** anytime from the System Tray icon or by running `agentbell settings`.
 
+## Updating
+
+Once a GitHub Release is published, users can update both `agentbell` and `agentbell-overlay` without cloning the repository or installing Rust/Bun:
+
+```bash
+agentbell update --check   # Check if a newer release is available
+agentbell update           # Download, verify SHA-256 checksum, replace binaries, and restart overlay
+```
+
 ## Releasing (Linux, macOS, Windows)
 
 Pushing a version tag (for example `v0.1.0`) triggers [release.yml](.github/workflows/release.yml), which builds `agentbell` + `agentbell-overlay` for `linux-x86_64`, `macos-arm64`, and `windows-x86_64`, generates `SHA256SUMS.txt`, and creates a Draft GitHub Release ready for review.

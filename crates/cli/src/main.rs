@@ -6,6 +6,7 @@ use agentbell_protocol::{resolve_port, AgentEvent, AgentState};
 use clap::{Parser, Subcommand, ValueEnum};
 use setup::{SetupOptions, SetupTarget};
 use snippets::HookTarget;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{IsTerminal, Read};
 use std::path::Path;
 use std::process::{Command, ExitCode};
@@ -143,19 +144,13 @@ fn default_label() -> Option<String> {
         .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
 }
 
-fn default_session_id(agent: &str) -> String {
-    let dir = default_label().unwrap_or_else(|| "session".to_string());
-    let sanitized: String = dir
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
-                c
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    format!("{agent}-{sanitized}")
+fn default_session_id(agent: &str, directory: Option<&Path>) -> String {
+    let Some(directory) = directory else {
+        return format!("{agent}-session");
+    };
+    let mut hasher = DefaultHasher::new();
+    directory.hash(&mut hasher);
+    format!("{agent}-{:016x}", hasher.finish())
 }
 
 fn is_desktop_or_ide_hook_payload(raw_stdin: &str) -> bool {
@@ -210,7 +205,9 @@ fn main() -> ExitCode {
             if cli_only && should_skip_for_cli_only() {
                 return ExitCode::SUCCESS;
             }
-            let session_id = session.unwrap_or_else(|| default_session_id(&agent));
+            let session_id = session.unwrap_or_else(|| {
+                default_session_id(&agent, std::env::current_dir().ok().as_deref())
+            });
             let event = AgentEvent {
                 session_id,
                 agent,
@@ -379,6 +376,17 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn implicit_session_id_uses_the_full_working_directory() {
+        let first = default_session_id("codex", Some(Path::new("team-one/app")));
+        let second = default_session_id("codex", Some(Path::new("team-two/app")));
+        assert_ne!(first, second);
+        assert_eq!(
+            first,
+            default_session_id("codex", Some(Path::new("team-one/app")))
+        );
+    }
 
     #[test]
     fn cli_only_allows_antigravity_cli_and_skips_desktop_or_ide() {

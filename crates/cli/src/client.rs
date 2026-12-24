@@ -74,8 +74,9 @@ pub fn send_request(
         .map_err(|e| format!("set write timeout: {e}"))?;
 
     let body_bytes = body.map(|b| b.as_bytes()).unwrap_or(&[]);
+    // The connection closes after one response. HTTP/1.0 keeps the JSON body unchunked.
     let mut req =
-        format!("{method} {path} HTTP/1.1\r\nHost: {DEFAULT_HOST}:{port}\r\nConnection: close\r\n");
+        format!("{method} {path} HTTP/1.0\r\nHost: {DEFAULT_HOST}:{port}\r\nConnection: close\r\n");
     if body.is_some() {
         req.push_str("Content-Type: application/json\r\n");
         req.push_str(&format!("Content-Length: {}\r\n", body_bytes.len()));
@@ -130,6 +131,36 @@ fn percent_encode_segment(input: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use agentbell_protocol::{AgentState, MAX_MESSAGE_LEN, MAX_STORED_SESSIONS};
+
+    #[test]
+    fn reads_a_session_list_above_the_chunking_threshold() {
+        let sessions: Vec<_> = (0..MAX_STORED_SESSIONS)
+            .map(|index| SessionSnapshot {
+                session_id: format!("session-{index}"),
+                agent: "local-fixture".into(),
+                state: AgentState::Done,
+                label: None,
+                message: Some("🚀".repeat(MAX_MESSAGE_LEN)),
+                updated_at_ms: 0,
+            })
+            .collect();
+        let body = serde_json::to_string(&sessions).unwrap();
+        let response = tiny_http::Response::from_string(body.clone());
+        assert!(body.len() >= response.chunked_threshold());
+
+        let server = tiny_http::Server::http((DEFAULT_HOST, 0)).unwrap();
+        let port = server.server_addr().to_ip().unwrap().port();
+        let worker = std::thread::spawn(move || {
+            let request = server.recv_timeout(IO_TIMEOUT).unwrap().unwrap();
+            assert_eq!(request.url(), "/v1/sessions");
+            request.respond(response).unwrap();
+        });
+
+        let received = list_sessions(port).unwrap();
+        worker.join().unwrap();
+        assert_eq!(received, sessions);
+    }
 
     #[test]
     fn parses_valid_http_response() {

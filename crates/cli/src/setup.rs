@@ -252,19 +252,23 @@ const CLAUDE_DONE_CMD: &str =
 const CLAUDE_INPUT_CMD: &str =
     "agentbell emit --agent claude --session \"claude-$PPID\" --state needs_input --message \"Awaiting input\"";
 
-fn is_agentbell_claude_entry(entry: &Value) -> bool {
-    entry
-        .get("hooks")
-        .and_then(|h| h.as_array())
-        .map(|arr| {
-            arr.iter().any(|item| {
-                item.get("command")
-                    .and_then(|c| c.as_str())
-                    .map(|s| s.contains("agentbell emit --agent claude"))
-                    .unwrap_or(false)
-            })
-        })
-        .unwrap_or(false)
+fn remove_agentbell_claude_commands(groups: &mut Vec<Value>) {
+    groups.retain_mut(|group| {
+        let Some(commands) = group.get_mut("hooks").and_then(Value::as_array_mut) else {
+            return true;
+        };
+        let original_len = commands.len();
+        commands.retain(|item| {
+            let Some(command) = item.get("command").and_then(Value::as_str) else {
+                return true;
+            };
+            !command
+                .trim_start()
+                .strip_prefix("agentbell emit --agent claude")
+                .is_some_and(|suffix| suffix.is_empty() || suffix.starts_with(char::is_whitespace))
+        });
+        !commands.is_empty() || original_len == 0
+    });
 }
 
 fn merge_claude_hooks(root: &mut Value) -> Result<(), String> {
@@ -287,7 +291,7 @@ fn merge_claude_hooks(root: &mut Value) -> Result<(), String> {
             .as_array_mut()
             .ok_or_else(|| format!("'hooks.{event}' must be a JSON array"))?;
 
-        list.retain(|entry| !is_agentbell_claude_entry(entry));
+        remove_agentbell_claude_commands(list);
         list.push(json!({
             "hooks": [
                 {
@@ -306,7 +310,7 @@ fn remove_claude_hooks(root: &mut Value) -> Result<(), String> {
     };
     for event in ["Stop", "Notification"] {
         if let Some(list) = hooks.get_mut(event).and_then(|v| v.as_array_mut()) {
-            list.retain(|entry| !is_agentbell_claude_entry(entry));
+            remove_agentbell_claude_commands(list);
         }
     }
     Ok(())
@@ -336,22 +340,37 @@ mod tests {
 
     #[test]
     fn merges_and_removes_claude_hooks_idempotently() {
+        let custom_group = json!({
+            "matcher": "permission_prompt",
+            "hooks": [
+                { "type": "command", "command": "echo custom" },
+                { "type": "command", "command": "echo agentbell emit --agent claude" }
+            ]
+        });
+        let mut mixed_group = custom_group.clone();
+        mixed_group["hooks"]
+            .as_array_mut()
+            .unwrap()
+            .insert(1, json!({ "type": "command", "command": CLAUDE_INPUT_CMD }));
         let mut root = json!({
-            "hooks": {
-                "Stop": [
-                    { "hooks": [{ "type": "command", "command": "echo custom" }] }
-                ]
-            }
+            "hooks": { "Notification": [mixed_group] }
         });
 
+        let mut uninstall_only = root.clone();
+        remove_claude_hooks(&mut uninstall_only).unwrap();
+        assert_eq!(
+            uninstall_only["hooks"]["Notification"],
+            json!([custom_group])
+        );
+
         merge_claude_hooks(&mut root).unwrap();
         merge_claude_hooks(&mut root).unwrap();
-        let stop_len = root["hooks"]["Stop"].as_array().unwrap().len();
-        assert_eq!(stop_len, 2);
+        let notifications = root["hooks"]["Notification"].as_array().unwrap();
+        assert_eq!(notifications.len(), 2);
+        assert_eq!(notifications[0], custom_group);
 
         remove_claude_hooks(&mut root).unwrap();
-        let stop_after = root["hooks"]["Stop"].as_array().unwrap();
-        assert_eq!(stop_after.len(), 1);
-        assert_eq!(stop_after[0]["hooks"][0]["command"], "echo custom");
+        assert_eq!(root["hooks"]["Notification"], json!([custom_group]));
+        assert_eq!(root["hooks"]["Stop"], json!([]));
     }
 }

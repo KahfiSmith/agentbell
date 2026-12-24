@@ -19,8 +19,8 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::window::Color;
 use tauri::{
-    Emitter, LogicalSize, Manager, PhysicalPosition, RunEvent, Size, State, WebviewUrl,
-    WebviewWindowBuilder,
+    Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, RunEvent, Size, State,
+    WebviewUrl, WebviewWindowBuilder,
 };
 
 const TOAST_EVENT: &str = "agentbell://toast";
@@ -68,15 +68,25 @@ fn apply_rounded_shape(_window: &tauri::WebviewWindow) {}
 struct ToastTimer {
     generation: Arc<AtomicU64>,
     hovered: Arc<AtomicBool>,
+    can_auto_hide: Arc<AtomicBool>,
 }
 
 impl ToastTimer {
+    fn set_toast_state(&self, state: AgentState) {
+        self.can_auto_hide
+            .store(state != AgentState::Running, Ordering::SeqCst);
+    }
+
+    fn should_auto_hide(&self, secs: u64) -> bool {
+        secs > 0 && self.can_auto_hide.load(Ordering::SeqCst)
+    }
+
     fn schedule_hide(&self, app: tauri::AppHandle, secs: u64) {
         let gen = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         // Reset hover state whenever a fresh timer starts so a previously hidden
         // window (which never received mouseleave) cannot freeze auto-hide.
         self.hovered.store(false, Ordering::SeqCst);
-        if secs == 0 {
+        if !self.should_auto_hide(secs) {
             return;
         }
         let gen_ref = self.generation.clone();
@@ -119,30 +129,39 @@ impl ToastTimer {
 
 fn position_overlay(window: &tauri::WebviewWindow, pos: OverlayPosition) {
     if let Ok(Some(monitor)) = window.current_monitor() {
-        let monitor_size = monitor.size();
-        let monitor_pos = monitor.position();
-        let scale = monitor.scale_factor();
-        let win_w = (TOAST_WIDTH * scale) as i32;
-        let win_h = (TOAST_HEIGHT * scale) as i32;
-        let margin = (20.0 * scale) as i32;
-        let top_offset = (36.0 * scale) as i32;
+        let _ = window.set_position(overlay_position(
+            pos,
+            *monitor.position(),
+            *monitor.size(),
+            monitor.scale_factor(),
+        ));
+    }
+}
 
-        let (x, y) = match pos {
-            OverlayPosition::TopCenter => (
-                monitor_pos.x + ((monitor_size.width as i32) - win_w) / 2,
-                monitor_pos.y + top_offset,
-            ),
-            OverlayPosition::TopRight => (
-                monitor_pos.x + (monitor_size.width as i32) - win_w - margin,
-                monitor_pos.y + top_offset,
-            ),
-            OverlayPosition::BottomRight => (
-                monitor_pos.x + (monitor_size.width as i32) - win_w - margin,
-                monitor_pos.y + (monitor_size.height as i32) - win_h - margin - 24,
-            ),
-        };
+fn overlay_position(
+    pos: OverlayPosition,
+    monitor_pos: PhysicalPosition<i32>,
+    monitor_size: PhysicalSize<u32>,
+    scale: f64,
+) -> PhysicalPosition<i32> {
+    let win_w = (TOAST_WIDTH * scale) as i32;
+    let win_h = (TOAST_HEIGHT * scale) as i32;
+    let margin = (20.0 * scale) as i32;
+    let top_offset = (36.0 * scale) as i32;
 
-        let _ = window.set_position(PhysicalPosition::new(x.max(0), y.max(0)));
+    match pos {
+        OverlayPosition::TopCenter => PhysicalPosition::new(
+            monitor_pos.x + (monitor_size.width as i32 - win_w) / 2,
+            monitor_pos.y + top_offset,
+        ),
+        OverlayPosition::TopRight => PhysicalPosition::new(
+            monitor_pos.x + monitor_size.width as i32 - win_w - margin,
+            monitor_pos.y + top_offset,
+        ),
+        OverlayPosition::BottomRight => PhysicalPosition::new(
+            monitor_pos.x + monitor_size.width as i32 - win_w - margin,
+            monitor_pos.y + monitor_size.height as i32 - win_h - margin - 24,
+        ),
     }
 }
 
@@ -152,6 +171,7 @@ fn show_toast(
     settings: &AppSettings,
     timer: &ToastTimer,
 ) {
+    timer.set_toast_state(snapshot.state);
     let _ = app.emit(TOAST_EVENT, &snapshot);
 
     if let Some(window) = app.get_webview_window("overlay") {
@@ -164,12 +184,7 @@ fn show_toast(
         apply_rounded_shape(&window);
     }
 
-    // Running toasts stay visible while running if enabled; finished/alert toasts auto-hide.
-    if snapshot.state == AgentState::Running {
-        timer.cancel();
-    } else {
-        timer.schedule_hide(app.clone(), settings.auto_hide_secs);
-    }
+    timer.schedule_hide(app.clone(), settings.auto_hide_secs);
 }
 
 const SETTINGS_WIDTH: f64 = 460.0;
@@ -265,11 +280,7 @@ fn update_settings(
     if let Some(window) = app.get_webview_window("overlay") {
         if window.is_visible().unwrap_or(false) {
             position_overlay(&window, saved.position);
-            if saved.auto_hide_secs == 0 {
-                timer.cancel();
-            } else {
-                timer.schedule_hide(app.clone(), saved.auto_hide_secs);
-            }
+            timer.schedule_hide(app.clone(), saved.auto_hide_secs);
         }
     }
 
@@ -520,4 +531,47 @@ pub fn run() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn running_and_pinned_toasts_do_not_auto_hide() {
+        let timer = ToastTimer::default();
+        timer.set_toast_state(AgentState::Done);
+        assert!(timer.should_auto_hide(4));
+        assert!(!timer.should_auto_hide(0));
+
+        timer.set_toast_state(AgentState::Running);
+        assert!(!timer.should_auto_hide(4));
+        assert!(!timer.should_auto_hide(7));
+
+        timer.set_toast_state(AgentState::Error);
+        assert!(timer.should_auto_hide(7));
+    }
+
+    #[test]
+    fn overlay_preserves_negative_monitor_coordinates() {
+        let size = PhysicalSize::new(1920, 1080);
+        assert_eq!(
+            overlay_position(
+                OverlayPosition::TopRight,
+                PhysicalPosition::new(-1920, 0),
+                size,
+                1.0,
+            ),
+            PhysicalPosition::new(-380, 36)
+        );
+        assert_eq!(
+            overlay_position(
+                OverlayPosition::BottomRight,
+                PhysicalPosition::new(0, -1080),
+                size,
+                1.0,
+            ),
+            PhysicalPosition::new(1540, -128)
+        );
+    }
 }

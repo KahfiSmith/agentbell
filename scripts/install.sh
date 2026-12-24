@@ -83,9 +83,14 @@ if [ ! -f "$SRC_DIR/agentbell" ] || [ ! -f "$SRC_DIR/agentbell-overlay" ]; then
 fi
 
 mkdir -p "$INSTALL_DIR"
-cp "$SRC_DIR/agentbell" "$INSTALL_DIR/agentbell"
-cp "$SRC_DIR/agentbell-overlay" "$INSTALL_DIR/agentbell-overlay"
-chmod +x "$INSTALL_DIR/agentbell" "$INSTALL_DIR/agentbell-overlay"
+# Replace atomically so overwriting a running binary on Linux never fails with "Text file busy"
+cp "$SRC_DIR/agentbell" "$INSTALL_DIR/agentbell.tmp"
+chmod +x "$INSTALL_DIR/agentbell.tmp"
+mv -f "$INSTALL_DIR/agentbell.tmp" "$INSTALL_DIR/agentbell"
+
+cp "$SRC_DIR/agentbell-overlay" "$INSTALL_DIR/agentbell-overlay.tmp"
+chmod +x "$INSTALL_DIR/agentbell-overlay.tmp"
+mv -f "$INSTALL_DIR/agentbell-overlay.tmp" "$INSTALL_DIR/agentbell-overlay"
 
 if [ "$OS" = "Linux" ]; then
   AUTOSTART_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/autostart"
@@ -114,10 +119,12 @@ Terminal=false
 X-GNOME-Autostart-enabled=true
 EOF
 
-  if ! pgrep -x agentbell-overlay >/dev/null 2>&1; then
-    nohup env GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 "$INSTALL_DIR/agentbell-overlay" >/dev/null 2>&1 &
-    echo "[agentbell] Started AgentBell in the background (check your top bar / system tray)."
+  if pgrep -x agentbell-overlay >/dev/null 2>&1; then
+    pkill -x agentbell-overlay >/dev/null 2>&1 || true
+    sleep 0.3
   fi
+  nohup env GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 "$INSTALL_DIR/agentbell-overlay" >/dev/null 2>&1 &
+  echo "[agentbell] Started AgentBell in the background (check your top bar / system tray)."
 elif [ "$OS" = "Darwin" ]; then
   EXE_ESCAPED="$(printf '%s' "$INSTALL_DIR/agentbell-overlay" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')"
   LAUNCH_AGENTS_DIR="$HOME/Library/LaunchAgents"

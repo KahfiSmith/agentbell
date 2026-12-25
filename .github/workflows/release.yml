@@ -60,8 +60,8 @@ jobs:
           ARTIFACT_TARGET: ${{ matrix.artifact_target }}
         run: |
           expected_arch="${ARTIFACT_TARGET#macos-}"
-          lipo -verify_arch "$expected_arch" target/release/agentbell
-          lipo -verify_arch "$expected_arch" target/release/agentbell-overlay
+          lipo target/release/agentbell -verify_arch "$expected_arch"
+          lipo target/release/agentbell-overlay -verify_arch "$expected_arch"
           target/release/agentbell --version
 
       - name: Package Unix archive

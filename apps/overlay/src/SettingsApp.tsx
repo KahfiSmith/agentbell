@@ -16,6 +16,12 @@ import type {
 const SETTINGS_EVENT = "agentbell://settings";
 const MEDIA_EVENT = "agentbell://media";
 
+interface UpdateCheck {
+  current: string;
+  latest: string;
+  available: boolean;
+}
+
 const DEFAULT_SETTINGS: AppSettings = {
   auto_hide_secs: 4,
   show_running: false,
@@ -73,6 +79,11 @@ export function SettingsApp() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [volumeDraft, setVolumeDraft] = useState<number | null>(null);
   const pendingVolume = useRef<number | null>(null);
+  const [appVersion, setAppVersion] = useState<string | null>(null);
+  const [release, setRelease] = useState<string | null>(null);
+  const [updateActivity, setUpdateActivity] = useState<"checking" | "installing" | null>(null);
+  const [updateMessage, setUpdateMessage] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
@@ -81,6 +92,7 @@ export function SettingsApp() {
     let unlistenMedia: (() => void) | undefined;
 
     void invoke<AppSettings>("get_settings").then(setSettings);
+    void invoke<string>("get_app_version").then(setAppVersion).catch(() => {});
     void invoke<boolean>("get_autostart").then(setAutostart).catch(() => {});
     void invoke<CustomMediaMap>("get_custom_media")
       .then(setCustomMedia)
@@ -103,6 +115,34 @@ export function SettingsApp() {
       unlistenMedia?.();
     };
   }, []);
+
+  const checkForUpdate = async () => {
+    setUpdateActivity("checking");
+    setRelease(null);
+    setUpdateMessage(null);
+    setUpdateError(null);
+    try {
+      const check = await invoke<UpdateCheck>("check_for_update");
+      if (check.available) setRelease(check.latest);
+      else setUpdateMessage("AgentBell is up to date.");
+    } catch (error) {
+      setUpdateError(String(error));
+    } finally {
+      setUpdateActivity(null);
+    }
+  };
+
+  const installUpdate = async () => {
+    setUpdateActivity("installing");
+    setUpdateError(null);
+    try {
+      await invoke("install_update");
+      setUpdateMessage("Restarting AgentBell…");
+    } catch (error) {
+      setUpdateError(String(error));
+      setUpdateActivity(null);
+    }
+  };
 
   const save = async (patch: Partial<AppSettings>) => {
     const next = { ...settings, ...patch };
@@ -198,11 +238,36 @@ export function SettingsApp() {
   return (
     <main className="settings-page">
       <header className="settings-header">
-        <h1>Settings</h1>
-        <button type="button" className="action-btn" onClick={() => handleTest("done")}>
-          Test alert
-        </button>
+        <div className="settings-heading">
+          <h1>Settings</h1>
+          {appVersion && <span className="app-version">v{appVersion}</span>}
+        </div>
+        <div className="settings-actions">
+          <button type="button" className="action-btn" onClick={() => handleTest("done")}>
+            Test alert
+          </button>
+          <button type="button" className="action-btn" disabled={updateActivity !== null || !isTauriRuntime()}
+            onClick={() => void checkForUpdate()}>
+            {updateActivity === "checking" ? "Checking…" : "Check for updates"}
+          </button>
+        </div>
       </header>
+
+      {(release || updateError || updateMessage) && (
+        <div className="update-panel" aria-busy={updateActivity === "installing"}>
+          <div className="update-copy">
+            {release && <p className="update-title">AgentBell {release}</p>}
+            {updateError && <p className="update-error" role="alert">{updateError}</p>}
+            {updateMessage && <p role="status">{updateMessage}</p>}
+          </div>
+          {release && (
+            <button type="button" className="action-btn update-install" disabled={updateActivity !== null}
+              onClick={() => void installUpdate()}>
+              {updateActivity === "installing" ? "Installing…" : "Update and restart"}
+            </button>
+          )}
+        </div>
+      )}
 
       <section className="settings-section" aria-labelledby="notifications-heading">
         <h2 id="notifications-heading">Notifications</h2>

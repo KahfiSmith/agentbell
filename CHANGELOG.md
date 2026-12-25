@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.6] — 2026-12-25
+
+### Added
+
+- `agentbell doctor` checks the running overlay, login autostart, and installed AI CLI hooks.
+
+### Changed
+
+- Notifications show the status and agent name. Settings uses aligned rows for Notifications, Sound, and Appearance, with clickable theme previews.
+- Important alerts queue while a toast is visible. Input requests are prioritized, and pending alerts for the same session coalesce.
+
+### Fixed
+
+- The macOS installers verify LaunchAgent startup and report failures.
+- The toast window restores the current notification when its UI connects.
+- Cross-platform CI passes Clippy with the current Rust toolchain.
+
+## Earlier changes through 0.1.5
+
 ### Added
 - Prebuilt AgentBell archives for Apple Silicon and Intel Macs, available through the shell installer and CLI updater.
 - Auto-setup support in `agentbell setup` (with backups, `--dry-run`, and `--uninstall`) for **Gemini CLI** (`~/.gemini/settings.json`), **OpenCode** (`~/.config/opencode/plugins/agentbell.js`), and **Codex CLI** (`~/.codex/config.toml` + `codex-notify` payload handler).

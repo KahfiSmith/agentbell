@@ -226,10 +226,10 @@ button.mascot-stage { cursor: pointer; }
   position: absolute;
   top: 50%;
   inset-inline-end: 13px;
-  width: 6px;
-  height: 6px;
-  border-inline-end: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
+  width: 4px;
+  height: 4px;
+  border-inline-end: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
   color: var(--muted);
   transform: translateY(-70%) rotate(45deg);
   pointer-events: none;

@@ -101,6 +101,8 @@ Response (`200 OK`):
 
 ## Toast Presentation
 
+The toast shows the status and the agent name. Session labels and messages remain available in the event contract and session queries.
+
 The overlay displays one toast at a time. Up to eight important notifications wait for the visible toast to expire or be dismissed. Queued events for the same session coalesce, and `needs_input` is shown first among queued events. A running toast gives way to important events and does not wait in the queue. Dismissing a session removes its pending toast and advances the queue if the toast was visible. Changing the display duration affects subsequent toasts.
 
 ## Persistent Settings (`~/.config/agentbell/settings.json`)

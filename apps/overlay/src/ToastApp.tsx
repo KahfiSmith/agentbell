@@ -39,15 +39,32 @@ function isTauriRuntime(): boolean {
 function stateTitle(state: VisualState): string {
   switch (state) {
     case "done":
-      return "Prompt finished";
+      return "Finished";
     case "needs_input":
       return "Input needed";
     case "running":
-      return "Generating...";
+      return "Working";
     case "error":
       return "Action failed";
     case "idle":
       return "AgentBell";
+  }
+}
+
+function agentName(agent: string | undefined): string {
+  switch (agent?.toLowerCase()) {
+    case "codex":
+      return "Codex";
+    case "claude":
+      return "Claude Code";
+    case "gemini":
+      return "Gemini";
+    case "antigravity":
+      return "Antigravity";
+    case "opencode":
+      return "OpenCode";
+    default:
+      return agent || "AgentBell";
   }
 }
 
@@ -146,7 +163,7 @@ export function ToastApp() {
   return (
     <main
       ref={notification}
-      className={`toast toast--${state}${isMinimal ? " toast--minimal" : ""}`}
+      className={`toast toast--${state}`}
       title="Click to dismiss"
       onClick={handleDismiss}
       onMouseEnter={() => setHovered(true)}
@@ -166,18 +183,15 @@ export function ToastApp() {
         )}
 
         <div className="toast-body">
-          <div className="toast-top">
-            <span className="toast-agent">{toast?.agent ?? "agentbell"}</span>
-            {toast?.label && <span className="toast-tag">{toast.label}</span>}
-          </div>
           <p className="toast-title">{stateTitle(state)}</p>
-          {toast?.message && <p className="toast-msg">{toast.message}</p>}
+          <p className="toast-agent">{agentName(toast?.agent)}</p>
         </div>
 
         <button
           type="button"
           className="toast-close"
-          title="Dismiss"
+          aria-label="Dismiss notification"
+          title="Dismiss notification"
           onClick={(e) => {
             e.stopPropagation();
             handleDismiss();
@@ -199,7 +213,7 @@ export function ToastApp() {
       {progress !== null && (
         <div className="toast-progress-track">
           <div
-            className={`toast-progress-bar toast-progress-bar--${state}`}
+            className="toast-progress-bar"
             style={{ transform: `scaleX(${progress})` }}
           />
         </div>

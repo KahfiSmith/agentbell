@@ -5,7 +5,7 @@ interface CartoonStageProps {
   theme: Exclude<BuiltinTheme, "minimal">;
   customSrc?: string;
   poked: boolean;
-  onPoke: () => void;
+  onPoke?: () => void;
 }
 
 export function CartoonStage({
@@ -15,26 +15,25 @@ export function CartoonStage({
   poked,
   onPoke,
 }: CartoonStageProps) {
-  return (
-    <button
-      type="button"
-      className={`mascot-stage mascot-stage--${state} ${poked ? "mascot-stage--poked" : ""}`}
-      title="Click character!"
-      onClick={onPoke}
-    >
-      {customSrc ? (
-        <img
-          className="mascot-gif"
-          src={customSrc}
-          alt={`AgentBell ${state}`}
-          draggable={false}
-        />
-      ) : theme === "mochi_cat" ? (
-        <MochiCat state={state} />
-      ) : (
-        <BellBuddy state={state} />
-      )}
+  const className = `mascot-stage mascot-stage--${state} ${poked ? "mascot-stage--poked" : ""}`;
+  const artwork = customSrc ? (
+    <img className="mascot-gif" src={customSrc} alt="" draggable={false} />
+  ) : theme === "mochi_cat" ? (
+    <MochiCat state={state} />
+  ) : (
+    <BellBuddy state={state} />
+  );
+
+  return onPoke ? (
+    <button type="button" className={className} aria-label="Dismiss notification from mascot"
+      onClick={(event) => {
+        event.stopPropagation();
+        onPoke();
+      }}>
+      {artwork}
     </button>
+  ) : (
+    <span className={className} aria-hidden="true">{artwork}</span>
   );
 }
 

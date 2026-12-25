@@ -34,10 +34,10 @@ const SOUND_PRESET_OPTIONS: { value: SoundPreset; label: string }[] = [
 ];
 
 const DURATION_OPTIONS: { value: number; label: string }[] = [
-  { value: 3, label: "3s" },
-  { value: 4, label: "4s" },
-  { value: 7, label: "7s" },
-  { value: 0, label: "Stay pinned" },
+  { value: 3, label: "3 seconds" },
+  { value: 4, label: "4 seconds" },
+  { value: 7, label: "7 seconds" },
+  { value: 0, label: "Never" },
 ];
 
 const THEME_OPTIONS: { value: BuiltinTheme; label: string }[] = [
@@ -47,16 +47,16 @@ const THEME_OPTIONS: { value: BuiltinTheme; label: string }[] = [
 ];
 
 const POSITION_OPTIONS: { value: OverlayPosition; label: string }[] = [
-  { value: "top_center", label: "Top Center" },
-  { value: "top_right", label: "Top Right" },
-  { value: "bottom_right", label: "Bottom Right" },
+  { value: "top_center", label: "Top center" },
+  { value: "top_right", label: "Top right" },
+  { value: "bottom_right", label: "Bottom right" },
 ];
 
 const NOTIFICATION_STATES: { key: AgentState; label: string }[] = [
   { key: "done", label: "Finished" },
-  { key: "needs_input", label: "Input Needed" },
-  { key: "running", label: "Generating" },
-  { key: "error", label: "Error" },
+  { key: "needs_input", label: "Needs input" },
+  { key: "running", label: "Working" },
+  { key: "error", label: "Failed" },
 ];
 
 function isTauriRuntime(): boolean {
@@ -173,7 +173,7 @@ export function SettingsApp() {
           bytes,
         });
         setCustomMedia(updated);
-        setStatusMsg(`Custom GIF saved for "${slot}".`);
+        setStatusMsg("Custom media saved.");
       }
     } catch (err) {
       setStatusMsg(String(err));
@@ -198,259 +198,139 @@ export function SettingsApp() {
   return (
     <main className="settings-page">
       <header className="settings-header">
-        <div className="settings-brand">
-          {isMinimal ? (
-            <StatusIcon state="done" />
-          ) : (
-            <CartoonStage
-              state="done"
-              theme={theme}
-              customSrc={customMedia.slots.done}
-              poked={false}
-              onPoke={() => handleTest("done")}
-            />
-          )}
-          <div>
-            <h1>AgentBell Settings</h1>
-            <p>Configure pop-up alerts, screen position, sound, and custom GIFs.</p>
-          </div>
-        </div>
-        <button
-          type="button"
-          className="primary-btn"
-          onClick={() => handleTest("done")}
-        >
-          Test Alert
+        <h1>Settings</h1>
+        <button type="button" className="action-btn" onClick={() => handleTest("done")}>
+          Test alert
         </button>
       </header>
 
-      <section className="settings-section">
-        <h2>Pop-up Notifications</h2>
-
-        <div className="field">
-          <span className="field-label">Display duration</span>
-          <div className="seg-group">
-            {DURATION_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                className={`seg-btn ${settings.auto_hide_secs === opt.value ? "seg-btn--on" : ""}`}
-                onClick={() => void save({ auto_hide_secs: opt.value })}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="field">
-          <span className="field-label">Screen position</span>
-          <div className="seg-group">
-            {POSITION_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                className={`seg-btn ${settings.position === opt.value ? "seg-btn--on" : ""}`}
-                onClick={() => void save({ position: opt.value })}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="toggle-row">
-          <div>
-            <span className="toggle-title">Show while generating</span>
-            <span className="toggle-sub">
-              When off, pop up only when finished or awaiting input.
-            </span>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={settings.show_running}
-            className={`switch ${settings.show_running ? "switch--on" : ""}`}
-            onClick={() => void save({ show_running: !settings.show_running })}
-          >
+      <section className="settings-section" aria-labelledby="notifications-heading">
+        <h2 id="notifications-heading">Notifications</h2>
+        <label className="setting-row">
+          <span>Dismiss after</span>
+          <select value={settings.auto_hide_secs} onChange={(event) => void save({ auto_hide_secs: Number(event.target.value) })}>
+            {DURATION_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <label className="setting-row">
+          <span>Screen position</span>
+          <select value={settings.position} onChange={(event) => void save({ position: event.target.value as OverlayPosition })}>
+            {POSITION_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <div className="setting-row">
+          <span id="running-label">Show while working</span>
+          <button type="button" role="switch" aria-labelledby="running-label" aria-checked={settings.show_running}
+            className="switch" onClick={() => void save({ show_running: !settings.show_running })}>
             <span className="switch-thumb" />
           </button>
         </div>
-
-        <div className="toggle-row">
-          <div>
-            <span className="toggle-title">Mute chime sound</span>
-            <span className="toggle-sub">Show notifications silently.</span>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={settings.muted}
-            className={`switch ${settings.muted ? "switch--on" : ""}`}
-            onClick={() => void save({ muted: !settings.muted })}
-          >
-            <span className="switch-thumb" />
-          </button>
-        </div>
-
-        {!settings.muted && (
-          <>
-            <div className="field">
-              <span className="field-label">Chime sound</span>
-              <div className="seg-group">
-                {SOUND_PRESET_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    className={`seg-btn ${settings.sound_preset === opt.value ? "seg-btn--on" : ""}`}
-                    onClick={() => {
-                      void save({ sound_preset: opt.value });
-                      playStateChime("done", opt.value, settings.volume);
-                    }}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="field">
-              <div className="slider-head">
-                <span className="field-label">Volume</span>
-                <span className="slider-val">{volumeDraft ?? settings.volume}%</span>
-              </div>
-              <input
-                type="range"
-                className="volume-slider"
-                min={10}
-                max={100}
-                step={5}
-                value={volumeDraft ?? settings.volume}
-                onChange={(e) => {
-                  const volume = e.currentTarget.valueAsNumber;
-                  pendingVolume.current = volume;
-                  setVolumeDraft(volume);
-                }}
-                onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
-                onPointerUp={commitVolume}
-                onLostPointerCapture={commitVolume}
-                onPointerCancel={commitVolume}
-                onKeyUp={commitVolume}
-                onBlur={commitVolume}
-              />
-            </div>
-          </>
-        )}
-
-        <div className="toggle-row">
-          <div>
-            <span className="toggle-title">Start on login</span>
-            <span className="toggle-sub">
-              Automatically launch AgentBell in the background on startup.
-            </span>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={autostart}
-            className={`switch ${autostart ? "switch--on" : ""}`}
-            onClick={() => void handleToggleAutostart()}
-          >
+        <div className="setting-row">
+          <span id="autostart-label">Start on login</span>
+          <button type="button" role="switch" aria-labelledby="autostart-label" aria-checked={autostart}
+            className="switch" onClick={() => void handleToggleAutostart()}>
             <span className="switch-thumb" />
           </button>
         </div>
       </section>
 
-      <section className="settings-section">
-        <h2>Notification Appearance</h2>
-
-        <div className="field">
-          <span className="field-label" id="notification-theme-label">
-            Theme
-          </span>
-          <div
-            className="seg-group"
-            role="group"
-            aria-labelledby="notification-theme-label"
-          >
-            {THEME_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                className={`seg-btn ${theme === opt.value ? "seg-btn--on" : ""}`}
-                aria-pressed={theme === opt.value}
-                onClick={() => void save({ theme: opt.value })}
-              >
-                {opt.label}
-              </button>
-            ))}
+      <section className="settings-section" aria-labelledby="sound-heading">
+        <h2 id="sound-heading">Sound</h2>
+        <div className="setting-row">
+          <span id="mute-label">Mute chime</span>
+          <button type="button" role="switch" aria-labelledby="mute-label" aria-checked={settings.muted}
+            className="switch" onClick={() => void save({ muted: !settings.muted })}>
+            <span className="switch-thumb" />
+          </button>
+        </div>
+        <label className="setting-row">
+          <span>Chime</span>
+          <select value={settings.sound_preset} disabled={settings.muted} onChange={(event) => {
+            const sound_preset = event.target.value as SoundPreset;
+            void save({ sound_preset });
+            playStateChime("done", sound_preset, settings.volume);
+          }}>
+            {SOUND_PRESET_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <div className="setting-row">
+          <label htmlFor="chime-volume">Volume</label>
+          <div className="volume-control">
+            <input
+              id="chime-volume"
+              type="range"
+              className="volume-slider"
+              min={10}
+              max={100}
+              step={5}
+              disabled={settings.muted}
+              value={volumeDraft ?? settings.volume}
+              aria-valuetext={`${volumeDraft ?? settings.volume}%`}
+              onChange={(event) => {
+                const volume = event.currentTarget.valueAsNumber;
+                pendingVolume.current = volume;
+                setVolumeDraft(volume);
+              }}
+              onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+              onPointerUp={commitVolume}
+              onLostPointerCapture={commitVolume}
+              onPointerCancel={commitVolume}
+              onKeyUp={commitVolume}
+              onBlur={commitVolume}
+            />
+            <span className="slider-value">{volumeDraft ?? settings.volume}%</span>
           </div>
         </div>
+      </section>
 
-        {isMinimal && (
-          <p className="settings-note">
-            Custom media appears with Bell Buddy and Mochi Cat.
-          </p>
-        )}
-
-        <div className="slot-grid">
-          {NOTIFICATION_STATES.map(({ key, label }) => {
-            const customSrc = customMedia.slots[key];
-            const hasCustom = Boolean(customSrc);
-            return (
-              <div key={key} className="slot-item">
-                <div className="slot-left">
-                  <div className="slot-thumb">
-                    {isMinimal ? (
-                      <button
-                        type="button"
-                        className="status-preview-btn"
-                        aria-label={`Test ${label.toLowerCase()} notification`}
-                        onClick={() => handleTest(key)}
-                      >
-                        <StatusIcon state={key} />
-                      </button>
-                    ) : (
-                      <CartoonStage
-                        state={key}
-                        theme={theme}
-                        customSrc={customSrc}
-                        poked={false}
-                        onPoke={() => handleTest(key)}
-                      />
-                    )}
-                  </div>
-                  <span className="slot-name">{label}</span>
+      <section className="settings-section" aria-labelledby="appearance-heading">
+        <h2 id="appearance-heading">Appearance</h2>
+        <label className="setting-row">
+          <span>Theme</span>
+          <select value={theme} onChange={(event) => void save({ theme: event.target.value as BuiltinTheme })}>
+            {THEME_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <div className="appearance-preview" aria-label="Notification previews">
+          {NOTIFICATION_STATES.map(({ key, label }) => (
+            <button key={key} type="button" className="preview-state" aria-label={`Test ${label.toLowerCase()} notification`}
+              title={`Test ${label.toLowerCase()} notification`}
+              onClick={() => handleTest(key)}>
+              {isMinimal ? <StatusIcon state={key} /> : (
+                <CartoonStage state={key} theme={theme} customSrc={customMedia.slots[key]} poked={false} />
+              )}
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+        {!isMinimal && (
+          <details className="media-settings">
+            <summary>Custom media</summary>
+            {NOTIFICATION_STATES.map(({ key, label }) => (
+              <div key={key} className="setting-row media-row">
+                <span>{label}</span>
+                <div className="media-actions">
+                  <label className="action-btn upload-btn">
+                    {customMedia.slots[key] ? "Change" : "Choose file"}
+                    <input
+                      type="file"
+                      aria-label={`Choose ${label.toLowerCase()} media`}
+                      accept="image/gif,image/webp,image/png,image/apng,image/jpeg"
+                      onChange={(event) => void handleUploadGif(key, event)}
+                    />
+                  </label>
+                  {customMedia.slots[key] && (
+                    <button type="button" className="action-btn" aria-label={`Reset ${label.toLowerCase()} media`}
+                      onClick={() => void handleClearSlot(key)}>Reset</button>
+                  )}
                 </div>
-                {!isMinimal && (
-                  <div className="slot-btns">
-                    <label className="upload-btn">
-                      {hasCustom ? "Change" : "Pick Media"}
-                      <input
-                        type="file"
-                        accept="image/gif,image/webp,image/png,image/apng,image/jpeg"
-                        onChange={(e) => void handleUploadGif(key, e)}
-                      />
-                    </label>
-                    {hasCustom && (
-                      <button
-                        type="button"
-                        className="reset-btn"
-                        title="Reset to built-in cartoon"
-                        onClick={() => void handleClearSlot(key)}
-                      >
-                        ×
-                      </button>
-                    )}
-                  </div>
-                )}
               </div>
-            );
-          })}
-        </div>
-
-        {statusMsg && <p className="settings-note">{statusMsg}</p>}
+            ))}
+          </details>
+        )}
       </section>
+
+      {statusMsg && <p className="settings-note" role="status">{statusMsg}</p>}
     </main>
   );
 }

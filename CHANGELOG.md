@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.8] — 2026-12-25
+
 ### Fixed
 
 - Settings dropdown menus match the green theme, and Custom media has more room around its file controls.

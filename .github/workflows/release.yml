@@ -18,8 +18,9 @@ jobs:
           - os: ubuntu-latest
             artifact_target: linux-x86_64
             ext: tar.gz
-          - os: macos-15
+          - os: macos-15-intel
             artifact_target: macos-arm64
+            rust_target: aarch64-apple-darwin
             ext: tar.gz
           - os: macos-15-intel
             artifact_target: macos-x86_64
@@ -50,22 +51,38 @@ jobs:
           bun run ui:build
 
       - name: Build release binaries
+        id: build
+        env:
+          RUST_TARGET: ${{ matrix.rust_target }}
         run: |
-          cargo build --release -p agentbell-cli
-          cargo build --release -p agentbell-overlay --features tauri/custom-protocol
+          build_args=(--release)
+          binary_dir=target/release
+          if [ -n "$RUST_TARGET" ]; then
+            rustup target add "$RUST_TARGET"
+            build_args+=(--target "$RUST_TARGET")
+            binary_dir="target/$RUST_TARGET/release"
+          fi
+          cargo build "${build_args[@]}" -p agentbell-cli
+          cargo build "${build_args[@]}" -p agentbell-overlay --features tauri/custom-protocol
+          echo "binary_dir=$binary_dir" >> "$GITHUB_OUTPUT"
 
       - name: Verify macOS binaries
         if: runner.os == 'macOS'
         env:
           ARTIFACT_TARGET: ${{ matrix.artifact_target }}
+          BINARY_DIR: ${{ steps.build.outputs.binary_dir }}
         run: |
           expected_arch="${ARTIFACT_TARGET#macos-}"
-          lipo target/release/agentbell -verify_arch "$expected_arch"
-          lipo target/release/agentbell-overlay -verify_arch "$expected_arch"
-          target/release/agentbell --version
+          lipo "$BINARY_DIR/agentbell" -verify_arch "$expected_arch"
+          lipo "$BINARY_DIR/agentbell-overlay" -verify_arch "$expected_arch"
+          if [ "$(uname -m)" = "$expected_arch" ]; then
+            "$BINARY_DIR/agentbell" --version
+          fi
 
       - name: Package Unix archive
         if: runner.os != 'Windows'
+        env:
+          BINARY_DIR: ${{ steps.build.outputs.binary_dir }}
         run: |
           TAG="preview-${GITHUB_SHA:0:7}"
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
@@ -73,8 +90,8 @@ jobs:
           fi
           STAGE="dist/agentbell-${TAG}-${{ matrix.artifact_target }}"
           mkdir -p "$STAGE"
-          cp target/release/agentbell "$STAGE/"
-          cp target/release/agentbell-overlay "$STAGE/"
+          cp "$BINARY_DIR/agentbell" "$STAGE/"
+          cp "$BINARY_DIR/agentbell-overlay" "$STAGE/"
           if [ "${{ runner.os }}" = "Linux" ]; then
             cp apps/overlay/src-tauri/icons/icon.png "$STAGE/agentbell.png"
           fi

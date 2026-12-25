@@ -25,6 +25,7 @@ Every non-trivial feature, protocol change, or CLI adapter follows the 6-stage S
 Trivial changes (typos, single-file non-security bug fixes) may fast-track directly to **Code + Evidence** in the handoff summary.
 
 ### Implemented Specs
+- [Settings Dropdowns and Toast Timing](specs/settings-dropdown-toast/01-spec.md) — Themed menus, more room for custom media, and uninterrupted countdowns.
 - [Settings Updates](specs/settings-updates/01-spec.md) — Update from Settings, green accents, and a smooth countdown.
 - [Desktop UI Refresh](specs/desktop-ui-refresh/01-spec.md) — Status-first alerts and grouped desktop preferences.
 - [Linux Desktop Icons](specs/linux-desktop-icons/01-spec.md) — Package and install the AgentBell icon for Linux application and autostart launchers.
@@ -34,5 +35,5 @@ Trivial changes (typos, single-file non-security bug fixes) may fast-track direc
 - [Minimal Notification Theme](specs/minimal-notification-theme/01-spec.md) — Icon-based toast theme selectable alongside Bell Buddy and Mochi Cat.
 - [Core MVP (Protocol, CLI, Animated Overlay)](specs/core-mvp/01-spec.md) — **Verified (Linux MVP)** (Loopback event API, `agentbell` CLI, Tauri v2 floating bell overlay for Linux-first cross-platform use).
 - [Smart Overlay Modes](specs/smart-overlay-modes/01-spec.md) — **Verified** (Dynamic Island `smart` / `always_on` / `notify_only` modes, native window show/hide & dynamic sizing, `agentbell show`).
-- [WhatsApp-Style Toast & Standalone Settings](specs/toast-and-settings/01-spec.md) — **Verified** (Clean auto-hiding toast with hover pause, separate Settings window via `agentbell settings`, persistent `~/.config/agentbell/settings.json`).
+- [WhatsApp-Style Toast & Standalone Settings](specs/toast-and-settings/01-spec.md) — **Verified** (Clean auto-hiding toast, separate Settings window via `agentbell settings`, persistent `~/.config/agentbell/settings.json`).
 - [Cross-Platform Autostart, CI Matrix & Release](specs/cross-platform-release/01-spec.md) — **Verified** (Linux/macOS/Windows login autostart, 3-OS GitHub Actions CI matrix, tag-triggered Release archives + SHA-256 checksums).

@@ -162,7 +162,16 @@ enum Commands {
         /// Skip confirmation prompt
         #[arg(short = 'y', long)]
         yes: bool,
+
+        #[arg(long, hide = true)]
+        desktop: bool,
+
+        #[arg(long, hide = true, requires_all = ["desktop", "yes"], conflicts_with = "check")]
+        expect_version: Option<String>,
     },
+
+    #[command(hide = true)]
+    RelaunchOverlay,
 }
 
 fn default_label() -> Option<String> {
@@ -491,10 +500,24 @@ fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
-        Commands::Update { check, yes } => match update::run_update(UpdateOptions {
+        Commands::Update {
+            check,
+            yes,
+            desktop,
+            expect_version,
+        } => match update::run_update(UpdateOptions {
             check_only: check,
             yes,
+            desktop,
+            expect_version,
         }) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("agentbell: {err}");
+                ExitCode::FAILURE
+            }
+        },
+        Commands::RelaunchOverlay => match update::relaunch_overlay(port) {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {
                 eprintln!("agentbell: {err}");

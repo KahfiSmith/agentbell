@@ -1,3 +1,4 @@
+use agentbell_protocol::UpdateCheck;
 use serde::Deserialize;
 use std::fs;
 use std::io::{self, Write};
@@ -11,6 +12,8 @@ const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub struct UpdateOptions {
     pub check_only: bool,
     pub yes: bool,
+    pub desktop: bool,
+    pub expect_version: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -125,6 +128,10 @@ fn curl_fetch_string(url: &str) -> Result<String, String> {
     let output = Command::new("curl")
         .args([
             "-fsSL",
+            "--connect-timeout",
+            "10",
+            "--max-time",
+            "30",
             "-H",
             "Accept: application/vnd.github+json",
             "-A",
@@ -144,7 +151,16 @@ fn curl_fetch_string(url: &str) -> Result<String, String> {
 fn curl_download_file(url: &str, dst: &Path) -> Result<(), String> {
     let user_agent = format!("agentbell-cli/{CURRENT_VERSION}");
     let status = Command::new("curl")
-        .args(["-fSL", "-A", &user_agent, "-o"])
+        .args([
+            "-fsSL",
+            "--connect-timeout",
+            "10",
+            "--max-time",
+            "180",
+            "-A",
+            &user_agent,
+            "-o",
+        ])
         .arg(dst)
         .arg(url)
         .status()
@@ -412,7 +428,85 @@ fn restart_overlay(overlay_dst: &Path, release_tag: &str) -> Result<bool, String
     }
 }
 
+pub fn relaunch_overlay(port: u16) -> Result<(), String> {
+    use std::net::{SocketAddr, TcpStream};
+    use std::process::Stdio;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    let path = install_dir_for_self()?.join(if cfg!(windows) {
+        "agentbell-overlay.exe"
+    } else {
+        "agentbell-overlay"
+    });
+    let address = SocketAddr::from(([127, 0, 0, 1], port));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while TcpStream::connect_timeout(&address, Duration::from_millis(150)).is_ok() {
+        if Instant::now() >= deadline {
+            return Err("AgentBell did not exit before restart.".into());
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    Command::new(&path)
+        .env("AGENTBELL_PORT", port.to_string())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|err| format!("start AgentBell at {}: {err}", path.display()))?;
+    Ok(())
+}
+
+fn update_lock(install_dir: &Path) -> Result<fs::File, String> {
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(install_dir.join(".agentbell-update.lock"))
+        .map_err(|err| format!("open update lock: {err}"))?;
+    lock.try_lock()
+        .map_err(|err| format!("could not acquire the update lock: {err}"))?;
+    Ok(lock)
+}
+
+fn install_binaries(
+    overlay_src: &Path,
+    cli_src: &Path,
+    overlay_dst: &Path,
+    cli_dst: &Path,
+    backup: &Path,
+) -> Result<(), String> {
+    let had_overlay = overlay_dst.is_file();
+    if had_overlay && !cfg!(windows) {
+        fs::copy(overlay_dst, backup).map_err(|err| format!("back up the overlay: {err}"))?;
+    }
+    replace_binary(overlay_src, overlay_dst)?;
+    if let Err(err) = replace_binary(cli_src, cli_dst) {
+        let restore = if !had_overlay {
+            fs::remove_file(overlay_dst).map_err(|err| err.to_string())
+        } else if cfg!(windows) {
+            fs::remove_file(overlay_dst)
+                .and_then(|()| fs::rename(overlay_dst.with_extension("exe.old"), overlay_dst))
+                .map_err(|err| err.to_string())
+        } else {
+            replace_binary(backup, overlay_dst)
+        };
+        return Err(match restore {
+            Ok(()) => err,
+            Err(rollback) => format!("{err}. Could not restore the previous overlay: {rollback}"),
+        });
+    }
+    Ok(())
+}
+
 pub fn run_update(opts: UpdateOptions) -> Result<(), String> {
+    let install_dir = install_dir_for_self()?;
+    let _lock = if opts.check_only {
+        None
+    } else {
+        Some(update_lock(&install_dir)?)
+    };
     let api_url = format!("https://api.github.com/repos/{DEFAULT_REPO}/releases/latest");
     let raw = curl_fetch_string(&api_url).map_err(|err| {
         format!(
@@ -422,7 +516,36 @@ pub fn run_update(opts: UpdateOptions) -> Result<(), String> {
     let release: ReleaseInfo =
         serde_json::from_str(&raw).map_err(|e| format!("parse GitHub release JSON: {e}"))?;
 
-    if !is_newer_version(&release.tag_name, CURRENT_VERSION) {
+    if opts.desktop
+        && !parse_semver(&release.tag_name).is_some_and(|(major, minor, patch)| {
+            release.tag_name == format!("v{major}.{minor}.{patch}")
+        })
+    {
+        return Err("GitHub returned an unsupported release version.".into());
+    }
+    if let Some(expected) = &opts.expect_version {
+        if expected != &release.tag_name {
+            return Err("The available release changed. Check for updates again.".into());
+        }
+    }
+    let available = is_newer_version(&release.tag_name, CURRENT_VERSION);
+    if opts.desktop && opts.check_only {
+        if available {
+            let (target, ext) = platform_asset_target()?;
+            find_release_assets(&release, target, ext)?;
+        }
+        let check = UpdateCheck {
+            current: CURRENT_VERSION.into(),
+            latest: release.tag_name,
+            available,
+        };
+        println!(
+            "{}",
+            serde_json::to_string(&check).map_err(|err| err.to_string())?
+        );
+        return Ok(());
+    }
+    if !available {
         println!(
             "AgentBell is already up to date (v{CURRENT_VERSION}, latest: {}).",
             release.tag_name
@@ -490,14 +613,22 @@ pub fn run_update(opts: UpdateOptions) -> Result<(), String> {
 
         let cli_dst = install_dir.join(cli_name);
         let overlay_dst = install_dir.join(overlay_name);
-        replace_binary(&overlay_src, &overlay_dst)?;
-        replace_binary(&cli_src, &cli_dst)?;
+        install_binaries(
+            &overlay_src,
+            &cli_src,
+            &overlay_dst,
+            &cli_dst,
+            &tmp_dir.join("previous-overlay"),
+        )?;
 
         println!(
             "Updated AgentBell to {} in {}.",
             release.tag_name,
             install_dir.display()
         );
+        if opts.desktop {
+            return Ok(());
+        }
         #[cfg(target_os = "linux")]
         if restart_overlay(&overlay_dst, &release.tag_name)
             .map_err(|e| format!("Binaries were updated, but the overlay restart failed: {e}"))?
@@ -516,6 +647,34 @@ pub fn run_update(opts: UpdateOptions) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn install_lock_rejects_concurrent_updates() {
+        let folder = make_temp_dir().unwrap();
+        let lock = update_lock(&folder).unwrap();
+        assert!(update_lock(&folder).is_err());
+        drop(lock);
+        assert!(update_lock(&folder).is_ok());
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn failed_cli_install_restores_the_previous_overlay() {
+        let folder = make_temp_dir().unwrap();
+        let overlay = folder.join("agentbell-overlay");
+        let new_overlay = folder.join("new-overlay");
+        let cli = folder.join("agentbell");
+        let missing_cli = folder.join("missing-cli");
+        let backup = folder.join("backup");
+        fs::write(&overlay, b"previous overlay").unwrap();
+        fs::write(&new_overlay, b"new overlay").unwrap();
+        fs::write(&cli, b"previous cli").unwrap();
+
+        assert!(install_binaries(&new_overlay, &missing_cli, &overlay, &cli, &backup).is_err());
+        assert_eq!(fs::read(&overlay).unwrap(), b"previous overlay");
+        assert_eq!(fs::read(&cli).unwrap(), b"previous cli");
+        fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn semver_comparison_handles_leading_v_and_multi_digit_parts() {

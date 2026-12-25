@@ -5,6 +5,7 @@ mod server;
 mod settings;
 mod store;
 mod toast;
+mod updates;
 
 use agentbell_protocol::{
     resolve_port, AgentEvent, AgentState, AppSettings, OverlayPosition, SessionSnapshot,
@@ -340,7 +341,7 @@ fn show_settings_window(app: &tauri::AppHandle) -> tauri::Result<()> {
                 .title("AgentBell Settings")
                 .inner_size(SETTINGS_WIDTH, SETTINGS_HEIGHT)
                 .resizable(false)
-                .background_color(Color(20, 23, 32, 255))
+                .background_color(Color(23, 29, 25, 255))
                 .visible(false)
                 .focused(true);
 
@@ -529,6 +530,7 @@ pub fn run() {
         .manage(store.clone())
         .manage(settings_store.clone())
         .manage(Toasts::default())
+        .manage(updates::DesktopUpdates::new())
         .on_window_event(|window, event| {
             if let ("settings", WindowEvent::CloseRequested { api, .. }) = (window.label(), event) {
                 api.prevent_close();
@@ -605,6 +607,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_settings,
             update_settings,
+            updates::get_app_version,
+            updates::check_for_update,
+            updates::install_update,
             get_autostart,
             set_autostart,
             get_current_toast,

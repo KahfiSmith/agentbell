@@ -79,7 +79,6 @@ export function ToastApp() {
   const [poked, setPoked] = useState(false);
   const [toastInstance, setToastInstance] = useState(0);
   const settingsRef = useRef(settings);
-  const notification = useRef<HTMLElement>(null);
 
   settingsRef.current = settings;
 
@@ -106,9 +105,6 @@ export function ToastApp() {
       setToast(snapshot);
       setProgress(progress);
       if (chime) setToastInstance((instance) => instance + 1);
-      if (chime && notification.current?.matches(":hover")) {
-        void invoke("set_hover", { hovered: true });
-      }
       if (chime && !settingsRef.current.muted && snapshot.state !== "running") {
         playStateChime(
           snapshot.state,
@@ -144,12 +140,6 @@ export function ToastApp() {
   const { theme } = settings;
   const isMinimal = theme === "minimal";
   const customSrc = customMedia.slots[state];
-  const setHovered = (hovered: boolean) => {
-    if (isTauriRuntime()) {
-      void invoke("set_hover", { hovered });
-    }
-  };
-
   const handleDismiss = () => {
     if (isTauriRuntime()) {
       void invoke("hide_overlay");
@@ -164,12 +154,9 @@ export function ToastApp() {
 
   return (
     <main
-      ref={notification}
       className={`toast toast--${state}`}
       title="Click to dismiss"
       onClick={handleDismiss}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
     >
       <div className="toast-inner">
         {isMinimal ? (

@@ -113,7 +113,7 @@ Configured via the standalone **AgentBell Settings** window (System Tray → *Op
 
 | Field | Default | Description |
 |---|---|---|
-| `auto_hide_secs` | `4` | Seconds before a `done`, `needs_input`, or `error` toast auto-hides (`3`, `4`, `7`, or `0` = stay pinned). Hover pauses it for up to eight seconds total per toast. A visible `running` toast has no countdown. |
+| `auto_hide_secs` | `4` | Seconds before a `done`, `needs_input`, or `error` toast auto-hides (`3`, `4`, `7`, or `0` = stay pinned). The countdown continues while hovered. A visible `running` toast has no countdown. |
 | `show_running` | `false` | When `false`, pop-up appears only on `done`, `needs_input`, or `error` (WhatsApp-style single alert). |
 | `position` | `top_center` | Screen placement: `top_center`, `top_right`, or `bottom_right`. |
 | `muted` | `false` | Silence synthesized Web Audio chimes. |

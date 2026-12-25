@@ -3,7 +3,6 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 const MAX_PENDING: usize = 8;
-const HOVER_BUDGET: Duration = Duration::from_secs(8);
 
 #[derive(Default)]
 pub(crate) struct Queue {
@@ -81,8 +80,10 @@ impl Queue {
     }
 
     pub(crate) fn begin(&mut self, event: SessionSnapshot, duration: Duration, now: Instant) {
-        self.clock = (event.state != AgentState::Running && !duration.is_zero())
-            .then(|| Clock::new(duration, now));
+        self.clock = (event.state != AgentState::Running && !duration.is_zero()).then_some(Clock {
+            started: now,
+            duration,
+        });
         self.active = Some(event);
     }
 
@@ -112,50 +113,17 @@ impl Queue {
         self.clock.is_some()
     }
 
-    pub(crate) fn progress(&mut self, now: Instant) -> Option<f64> {
-        let clock = self.clock.as_mut()?;
-        clock.update(now);
-        Some(clock.remaining.as_secs_f64() / clock.duration.as_secs_f64())
-    }
-
-    pub(crate) fn hover(&mut self, hovered: bool, now: Instant) {
-        if let Some(clock) = &mut self.clock {
-            clock.update(now);
-            clock.hovered = hovered;
-        }
+    pub(crate) fn progress(&self, now: Instant) -> Option<f64> {
+        let clock = self.clock.as_ref()?;
+        let elapsed = now.saturating_duration_since(clock.started);
+        let remaining = clock.duration.saturating_sub(elapsed);
+        Some(remaining.as_secs_f64() / clock.duration.as_secs_f64())
     }
 }
 
 struct Clock {
-    last: Instant,
+    started: Instant,
     duration: Duration,
-    remaining: Duration,
-    hover_remaining: Duration,
-    hovered: bool,
-}
-
-impl Clock {
-    fn new(duration: Duration, now: Instant) -> Self {
-        Self {
-            last: now,
-            duration,
-            remaining: duration,
-            hover_remaining: HOVER_BUDGET,
-            hovered: false,
-        }
-    }
-
-    fn update(&mut self, now: Instant) {
-        let elapsed = now.saturating_duration_since(self.last);
-        self.last = now;
-        let paused = if self.hovered {
-            elapsed.min(self.hover_remaining)
-        } else {
-            Duration::ZERO
-        };
-        self.hover_remaining -= paused;
-        self.remaining = self.remaining.saturating_sub(elapsed - paused);
-    }
 }
 
 #[cfg(test)]
@@ -245,15 +213,20 @@ mod tests {
     }
 
     #[test]
-    fn hover_budget_is_shared_across_entries_and_running_and_pinned_have_no_clock() {
+    fn timed_toasts_expire_at_the_configured_duration() {
         let now = Instant::now();
         let mut queue = Queue::default();
         queue.begin(event("a", AgentState::Done), Duration::from_secs(4), now);
-        queue.hover(true, now);
-        queue.hover(false, now + Duration::from_secs(5));
-        queue.hover(true, now + Duration::from_secs(6));
-        assert_eq!(queue.progress(now + Duration::from_secs(9)), Some(0.75));
+        assert_eq!(queue.progress(now), Some(1.0));
+        assert_eq!(queue.progress(now + Duration::from_secs(1)), Some(0.75));
+        assert_eq!(queue.progress(now + Duration::from_secs(4)), Some(0.0));
         assert_eq!(queue.progress(now + Duration::from_secs(12)), Some(0.0));
+    }
+
+    #[test]
+    fn running_and_pinned_toasts_have_no_clock() {
+        let now = Instant::now();
+        let mut queue = Queue::default();
         queue.begin(event("a", AgentState::Running), Duration::from_secs(4), now);
         assert!(!queue.has_clock());
         queue.begin(event("a", AgentState::Done), Duration::ZERO, now);

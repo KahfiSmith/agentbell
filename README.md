@@ -30,7 +30,7 @@ Use this path if the latest release does not yet include a binary for your platf
 | OS | How to Open |
 | :--- | :--- |
 | **Linux** | Open **AgentBell** from the App Grid, or run `GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 agentbell-overlay` |
-| **macOS** | `launchctl load -w ~/Library/LaunchAgents/dev.agentbell.overlay.plist` |
+| **macOS** | `launchctl kickstart "gui/$(id -u)/dev.agentbell.overlay"` |
 | **Windows** | Run `%LOCALAPPDATA%\agentbell\bin\agentbell-overlay.exe` |
 
 ## Quick Start
@@ -72,6 +72,7 @@ Use this path if the latest release does not yet include a binary for your platf
 | `agentbell emit --agent <name> --state <state>` | Send an alert (`running`, `needs_input`, `done`, `error`). |
 | `agentbell wrap -- <command>` | Run any command and notify when it finishes or fails. |
 | `agentbell status` | Show active sessions. |
+| `agentbell doctor` | Check the daemon, autostart file, and AI CLI hooks. Use `--target codex` (or another supported CLI) to focus the hook check. |
 | `agentbell dismiss <session_id>` | Dismiss a session from the overlay. |
 
 ## Updating

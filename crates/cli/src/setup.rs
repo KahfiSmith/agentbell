@@ -1,7 +1,7 @@
 use clap::ValueEnum;
 use serde_json::{json, Map, Value};
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -150,6 +150,120 @@ pub fn run_setup(opts: SetupOptions) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+pub fn report_hooks(target: SetupTarget) -> Result<bool, String> {
+    let home = resolve_home_dir()?;
+    let targets = resolve_targets(&home, target);
+    if targets.is_empty() {
+        println!("Hooks: no supported AI CLI configs detected (optional when using wrap).");
+        return Ok(true);
+    }
+    let mut ok = true;
+    for target in targets {
+        let path = target.config_path(&home);
+        let result = read_hook_config(&path).and_then(|raw| hook_is_present(target, &raw));
+        let status = match result {
+            Ok(true)
+                if target == ConcreteTarget::Antigravity
+                    && !path.with_file_name("plugin.json").is_file() =>
+            {
+                ok = false;
+                "plugin manifest missing"
+            }
+            Ok(true) => "configured on disk",
+            Ok(false) => {
+                ok = false;
+                "AgentBell hook not found"
+            }
+            Err("missing") => {
+                ok = false;
+                "config file missing"
+            }
+            Err(message) => {
+                ok = false;
+                message
+            }
+        };
+        println!("Hook ({}): {status}", target.display_name());
+    }
+    if !ok {
+        println!("Run agentbell setup for the CLI you use, then reopen its session.");
+    }
+    Ok(ok)
+}
+
+fn read_hook_config(path: &Path) -> Result<String, &'static str> {
+    const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
+    let file = fs::File::open(path).map_err(|error| {
+        if error.kind() == io::ErrorKind::NotFound {
+            "missing"
+        } else {
+            "config could not be read"
+        }
+    })?;
+    let mut raw = String::new();
+    file.take(MAX_CONFIG_BYTES + 1)
+        .read_to_string(&mut raw)
+        .map_err(|_| "config could not be read")?;
+    if raw.len() as u64 > MAX_CONFIG_BYTES {
+        return Err("config too large to inspect");
+    }
+    Ok(raw)
+}
+
+fn hook_is_present(target: ConcreteTarget, raw: &str) -> Result<bool, &'static str> {
+    match target {
+        ConcreteTarget::Opencode => {
+            Ok(raw.contains("AgentBellPlugin") && raw.contains("agentbell emit --agent opencode"))
+        }
+        ConcreteTarget::Codex => Ok(raw
+            .lines()
+            .take_while(|line| !line.trim_start().starts_with('['))
+            .any(|line| {
+                line.trim()
+                    .strip_prefix("notify")
+                    .and_then(|rest| rest.trim_start().strip_prefix('='))
+                    .is_some_and(|command| {
+                        let command = command.split('#').next().unwrap_or("");
+                        command.contains(r#""agentbell""#) && command.contains(r#""codex-notify""#)
+                    })
+            })),
+        _ if raw.trim().is_empty() => Ok(false),
+        _ => {
+            let original: Value = serde_json::from_str(raw).map_err(|_| "invalid JSON config")?;
+            if !original.is_object() {
+                return Err("invalid JSON config");
+            }
+            if target == ConcreteTarget::Antigravity {
+                return Ok(["PreInvocation", "Stop"].into_iter().any(|event| {
+                    original
+                        .get("agentbell")
+                        .and_then(|config| config.get(event))
+                        .and_then(Value::as_array)
+                        .is_some_and(|commands| {
+                            commands.iter().any(|item| {
+                                item.get("command")
+                                    .and_then(Value::as_str)
+                                    .is_some_and(|command| {
+                                        command.starts_with(
+                                            "agentbell emit --cli-only --agent antigravity ",
+                                        )
+                                    })
+                            })
+                        })
+                }));
+            }
+            let mut edited = original.clone();
+            let remove = if target == ConcreteTarget::Claude {
+                remove_claude_hooks
+            } else {
+                remove_gemini_hooks
+            };
+            remove(&mut edited).map_err(|_| "invalid hooks config")?;
+            Ok(edited != original)
+        }
+    }
 }
 
 fn resolve_home_dir() -> Result<PathBuf, String> {
@@ -563,6 +677,36 @@ fn remove_gemini_hooks(root: &mut Value) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn doctor_recognizes_generated_hooks_and_ignores_unrelated_content() {
+        for (target, merge) in [
+            (
+                ConcreteTarget::Antigravity,
+                merge_antigravity_hook as fn(&mut Value) -> Result<(), String>,
+            ),
+            (ConcreteTarget::Claude, merge_claude_hooks),
+            (ConcreteTarget::Gemini, merge_gemini_hooks),
+        ] {
+            let mut config = json!({"unrelated": "agentbell emit"});
+            assert_eq!(hook_is_present(target, &config.to_string()), Ok(false));
+            merge(&mut config).unwrap();
+            assert_eq!(hook_is_present(target, &config.to_string()), Ok(true));
+            assert!(hook_is_present(target, "{broken").is_err());
+        }
+        assert_eq!(
+            hook_is_present(ConcreteTarget::Codex, CODEX_NOTIFY_LINE),
+            Ok(true)
+        );
+        assert_eq!(
+            hook_is_present(ConcreteTarget::Codex, &format!("# {CODEX_NOTIFY_LINE}")),
+            Ok(false)
+        );
+        assert_eq!(
+            hook_is_present(ConcreteTarget::Opencode, OPENCODE_PLUGIN_JS),
+            Ok(true)
+        );
+    }
 
     #[test]
     fn merges_and_removes_antigravity_hook_preserving_existing() {

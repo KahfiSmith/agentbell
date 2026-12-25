@@ -191,8 +191,36 @@ elif [ "$OS" = "Darwin" ]; then
 </dict>
 </plist>
 EOF
-  launchctl load -w "$PLIST_PATH" >/dev/null 2>&1 || true
-  echo "[agentbell] Registered LaunchAgent at $PLIST_PATH."
+  # Register in the signed-in user's desktop session and restart an existing install.
+  domain="gui/$(id -u)"
+  service="$domain/dev.agentbell.overlay"
+  if ! launchctl print "$domain" >/dev/null 2>&1; then
+    echo "[agentbell] Files installed, but no macOS desktop session is available. Run the installer from Terminal while signed in." >&2
+    exit 1
+  fi
+  if launchctl print "$service" >/dev/null 2>&1; then
+    if ! launchctl bootout "$service"; then
+      echo "[agentbell] Files installed, but the previous LaunchAgent could not be stopped." >&2
+      exit 1
+    fi
+  fi
+  if ! launchctl enable "$service" || ! launchctl bootstrap "$domain" "$PLIST_PATH"; then
+    echo "[agentbell] Files installed, but LaunchAgent registration failed. Check: launchctl print $service" >&2
+    exit 1
+  fi
+  # A terminal override is not inherited by a LaunchAgent. Match launchd's port.
+  launch_port="$(launchctl getenv AGENTBELL_PORT || true)"
+  for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    if AGENTBELL_PORT="$launch_port" "$INSTALL_DIR/agentbell" status >/dev/null 2>&1; then
+      echo "[agentbell] AgentBell is responding. Check the macOS menu bar."
+      break
+    fi
+    if [ "$attempt" = 10 ]; then
+      echo "[agentbell] LaunchAgent registered, but AgentBell did not respond. Check: launchctl print $service" >&2
+      exit 1
+    fi
+    sleep 0.5
+  done
 fi
 
 echo "[agentbell] Installed $TAG to $INSTALL_DIR."

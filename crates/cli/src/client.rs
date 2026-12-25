@@ -1,4 +1,4 @@
-use agentbell_protocol::{AgentEvent, SessionSnapshot, DEFAULT_HOST};
+use agentbell_protocol::{AgentEvent, HealthResponse, SessionSnapshot, DEFAULT_HOST};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
@@ -19,6 +19,19 @@ pub fn post_event(port: u16, event: &AgentEvent) -> Result<SessionSnapshot, Stri
         return Err(format!("daemon returned {}: {}", resp.status, resp.body));
     }
     serde_json::from_str(&resp.body).map_err(|e| format!("parse response: {e}"))
+}
+
+pub fn health(port: u16) -> Result<HealthResponse, String> {
+    let response = send_request(port, "GET", "/v1/health", None)?;
+    if response.status != 200 {
+        return Err(format!("health returned HTTP {}", response.status));
+    }
+    let health: HealthResponse =
+        serde_json::from_str(&response.body).map_err(|_| "invalid health response".to_string())?;
+    if health.status != "ok" {
+        return Err("daemon did not report healthy status".into());
+    }
+    Ok(health)
 }
 
 pub fn list_sessions(port: u16) -> Result<Vec<SessionSnapshot>, String> {

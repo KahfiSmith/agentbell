@@ -14,8 +14,13 @@ import type {
 const TOAST_EVENT = "agentbell://toast";
 const SETTINGS_EVENT = "agentbell://settings";
 const MEDIA_EVENT = "agentbell://media";
-// Keep in sync with MAX_HOVER_PAUSE_MS in src-tauri/src/lib.rs.
-const MAX_HOVER_PAUSE_MS = 8000;
+const PROGRESS_EVENT = "agentbell://toast-progress";
+
+interface PresentedToast {
+  snapshot: SessionSnapshot;
+  progress: number | null;
+  chime: boolean;
+}
 
 const DEFAULT_SETTINGS: AppSettings = {
   auto_hide_secs: 4,
@@ -53,63 +58,66 @@ export function ToastApp() {
     dir: "",
     slots: {},
   });
-  const [toastKey, setToastKey] = useState(0);
-  const [hovered, setHovered] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
   const [poked, setPoked] = useState(false);
   const settingsRef = useRef(settings);
-  const hoverTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const notification = useRef<HTMLElement>(null);
+
   settingsRef.current = settings;
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
 
-    let unlistenToast: (() => void) | undefined;
-    let unlistenSettings: (() => void) | undefined;
-    let unlistenMedia: (() => void) | undefined;
+    let cancelled = false;
+    const cleanups: (() => void)[] = [];
+    const subscribe = <T,>(name: string, effect: (payload: T) => void) => {
+      return listen<T>(name, (event) => {
+        if (!cancelled) effect(event.payload);
+      }).then((stop) => {
+        if (cancelled) stop();
+        else cleanups.push(stop);
+      }).catch(() => {});
+    };
 
     void invoke<AppSettings>("get_settings").then(setSettings);
     void invoke<CustomMediaMap>("get_custom_media")
       .then(setCustomMedia)
       .catch(() => {});
 
-    void listen<SessionSnapshot>(TOAST_EVENT, (event) => {
-      const next = event.payload;
-      setToast(next);
-      if (hoverTimeout.current !== null) clearTimeout(hoverTimeout.current);
-      setHovered(false);
-      setToastKey((k) => k + 1);
-      if (
-        !settingsRef.current.muted &&
-        (next.state === "done" || next.state === "needs_input" || next.state === "error")
-      ) {
+    const onToast = ({ snapshot, progress, chime }: PresentedToast) => {
+      setToast(snapshot);
+      setProgress(progress);
+      if (chime && notification.current?.matches(":hover")) {
+        void invoke("set_hover", { hovered: true });
+      }
+      if (chime && !settingsRef.current.muted && snapshot.state !== "running") {
         playStateChime(
-          next.state,
+          snapshot.state,
           settingsRef.current.sound_preset,
           settingsRef.current.volume,
         );
       }
-    }).then((fn) => {
-      unlistenToast = fn;
-    });
+    };
 
-    void listen<AppSettings>(SETTINGS_EVENT, (event) => {
-      setSettings(event.payload);
-      setToastKey((k) => k + 1);
-    }).then((fn) => {
-      unlistenSettings = fn;
-    });
+    let receivedToast = false;
+    void Promise.all([
+      subscribe<PresentedToast>(TOAST_EVENT, (toast) => {
+        receivedToast = true;
+        onToast(toast);
+      }),
+      subscribe<number>(PROGRESS_EVENT, setProgress),
+    ]).then(async () => {
+      if (cancelled || receivedToast) return;
+      const current = await invoke<PresentedToast | null>("get_current_toast");
+      if (!cancelled && !receivedToast && current) onToast(current);
+    }).catch(() => {});
 
-    void listen<CustomMediaMap>(MEDIA_EVENT, (event) => {
-      setCustomMedia(event.payload);
-    }).then((fn) => {
-      unlistenMedia = fn;
-    });
+    void subscribe<AppSettings>(SETTINGS_EVENT, setSettings);
+    void subscribe<CustomMediaMap>(MEDIA_EVENT, setCustomMedia);
 
     return () => {
-      if (hoverTimeout.current !== null) clearTimeout(hoverTimeout.current);
-      unlistenToast?.();
-      unlistenSettings?.();
-      unlistenMedia?.();
+      cancelled = true;
+      cleanups.forEach((stop) => stop());
     };
   }, []);
 
@@ -117,34 +125,13 @@ export function ToastApp() {
   const { theme } = settings;
   const isMinimal = theme === "minimal";
   const customSrc = customMedia.slots[state];
-  const showProgress =
-    settings.auto_hide_secs > 0 && state !== "running" && toast !== null;
-
-  const handleMouseEnter = () => {
-    if (hoverTimeout.current !== null) clearTimeout(hoverTimeout.current);
-    setHovered(true);
-    hoverTimeout.current = setTimeout(() => {
-      setHovered(false);
-      hoverTimeout.current = null;
-    }, MAX_HOVER_PAUSE_MS);
+  const setHovered = (hovered: boolean) => {
     if (isTauriRuntime()) {
-      void invoke("set_hover", { hovered: true });
-    }
-  };
-
-  const handleMouseLeave = () => {
-    if (hoverTimeout.current !== null) clearTimeout(hoverTimeout.current);
-    hoverTimeout.current = null;
-    setHovered(false);
-    if (isTauriRuntime()) {
-      void invoke("set_hover", { hovered: false });
+      void invoke("set_hover", { hovered });
     }
   };
 
   const handleDismiss = () => {
-    if (hoverTimeout.current !== null) clearTimeout(hoverTimeout.current);
-    hoverTimeout.current = null;
-    setHovered(false);
     if (isTauriRuntime()) {
       void invoke("hide_overlay");
     }
@@ -158,11 +145,12 @@ export function ToastApp() {
 
   return (
     <main
+      ref={notification}
       className={`toast toast--${state}${isMinimal ? " toast--minimal" : ""}`}
       title="Click to dismiss"
       onClick={handleDismiss}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
     >
       <div className="toast-inner">
         {isMinimal ? (
@@ -208,12 +196,11 @@ export function ToastApp() {
         </button>
       </div>
 
-      {showProgress && (
+      {progress !== null && (
         <div className="toast-progress-track">
           <div
-            key={toastKey}
-            className={`toast-progress-bar toast-progress-bar--${state} ${hovered ? "toast-progress-bar--paused" : ""}`}
-            style={{ animationDuration: `${settings.auto_hide_secs}s` }}
+            className={`toast-progress-bar toast-progress-bar--${state}`}
+            style={{ transform: `scaleX(${progress})` }}
           />
         </div>
       )}

@@ -1,3 +1,6 @@
+mod autostart;
+pub use autostart::autostart_file_path;
+
 use serde::{Deserialize, Serialize};
 use std::fmt;
 

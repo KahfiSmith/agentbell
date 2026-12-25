@@ -4,11 +4,15 @@ use agentbell_protocol::{
 };
 use std::io::Read;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
-pub type OnChangeCallback =
-    Arc<dyn Fn(Vec<SessionSnapshot>, Option<SessionSnapshot>) + Send + Sync>;
+pub enum SessionChange {
+    Upsert(SessionSnapshot),
+    Dismiss(String),
+}
+
+pub type OnChangeCallback = Arc<dyn Fn(SessionChange) + Send + Sync>;
 pub type OnShowCallback = Arc<dyn Fn() + Send + Sync>;
 pub type OnSettingsCallback = Arc<dyn Fn() + Send + Sync>;
 const MAX_ACTIVE_REQUESTS: usize = 32;
@@ -36,6 +40,7 @@ pub fn spawn_http_server(
         .name("agentbell-http".to_string())
         .spawn(move || {
             let active = Arc::new(AtomicUsize::new(0));
+            let session_order = Arc::new(Mutex::new(()));
             for request in server.incoming_requests() {
                 if active
                     .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
@@ -52,11 +57,19 @@ pub fn spawn_http_server(
                 let on_show = on_show.clone();
                 let on_settings = on_settings.clone();
                 let active_for_handler = active.clone();
+                let session_order = session_order.clone();
                 if let Err(err) = std::thread::Builder::new()
                     .name("agentbell-request".to_string())
                     .spawn(move || {
                         let _slot = ActiveRequest(active_for_handler);
-                        handle_request(request, &store, &on_change, &on_show, &on_settings);
+                        handle_request(
+                            request,
+                            &store,
+                            &on_change,
+                            &on_show,
+                            &on_settings,
+                            &session_order,
+                        );
                     })
                 {
                     active.fetch_sub(1, Ordering::AcqRel);
@@ -100,6 +113,7 @@ fn handle_request(
     on_change: &OnChangeCallback,
     on_show: &OnShowCallback,
     on_settings: &OnSettingsCallback,
+    session_order: &Mutex<()>,
 ) {
     if let Err(msg) = validate_local_request(&request) {
         respond_error(request, 403, msg);
@@ -165,8 +179,12 @@ fn handle_request(
                 }
             };
 
-            let snapshot = store.upsert(normalized);
-            on_change(store.list(), Some(snapshot.clone()));
+            let snapshot = {
+                let _order = session_order.lock().unwrap_or_else(|err| err.into_inner());
+                let snapshot = store.upsert(normalized);
+                on_change(SessionChange::Upsert(snapshot.clone()));
+                snapshot
+            };
             respond_json(request, 200, &snapshot);
         }
         (Method::Delete, path) if path.starts_with("/v1/sessions/") => {
@@ -176,8 +194,15 @@ fn handle_request(
                 respond_error(request, 400, "missing session_id");
                 return;
             }
-            if store.dismiss(&session_id) {
-                on_change(store.list(), None);
+            let dismissed = {
+                let _order = session_order.lock().unwrap_or_else(|err| err.into_inner());
+                let dismissed = store.dismiss(&session_id);
+                if dismissed {
+                    on_change(SessionChange::Dismiss(session_id));
+                }
+                dismissed
+            };
+            if dismissed {
                 respond_json(request, 200, &serde_json::json!({ "dismissed": true }));
             } else {
                 respond_error(request, 404, "session not found");
@@ -253,7 +278,7 @@ mod tests {
     fn handles_event_lifecycle_and_validation() {
         let port = free_port();
         let store = SessionStore::new();
-        let on_change: OnChangeCallback = Arc::new(|_, _| {});
+        let on_change: OnChangeCallback = Arc::new(|_| {});
         let shown = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let shown_flag = shown.clone();
         let on_show: OnShowCallback = Arc::new(move || {
@@ -331,7 +356,7 @@ mod tests {
         spawn_http_server(
             port,
             store,
-            Arc::new(|_, _| {}),
+            Arc::new(|_| {}),
             Arc::new(|| {}),
             Arc::new(|| {}),
         )

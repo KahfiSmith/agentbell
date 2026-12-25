@@ -80,7 +80,7 @@ Dismisses a session from the overlay.
 - Returns `404 Not Found` if `session_id` does not exist.
 
 ### `POST /v1/show`
-Shows a quick preview toast notification on screen.
+Queues or shows a preview toast notification.
 
 Response (`200 OK`):
 ```json
@@ -99,13 +99,17 @@ Response (`200 OK`):
 }
 ```
 
+## Toast Presentation
+
+The overlay displays one toast at a time. Up to eight important notifications wait for the visible toast to expire or be dismissed. Queued events for the same session coalesce, and `needs_input` is shown first among queued events. A running toast gives way to important events and does not wait in the queue. Dismissing a session removes its pending toast and advances the queue if the toast was visible. Changing the display duration affects subsequent toasts.
+
 ## Persistent Settings (`~/.config/agentbell/settings.json`)
 
 Configured via the standalone **AgentBell Settings** window (System Tray → *Open Settings* or `agentbell settings`):
 
 | Field | Default | Description |
 |---|---|---|
-| `auto_hide_secs` | `4` | Seconds before a `done`, `needs_input`, or `error` toast auto-hides (`3`, `4`, `7`, or `0` = stay pinned). Pauses while hovered. A visible `running` toast has no countdown. |
+| `auto_hide_secs` | `4` | Seconds before a `done`, `needs_input`, or `error` toast auto-hides (`3`, `4`, `7`, or `0` = stay pinned). Hover pauses it for up to eight seconds total per toast. A visible `running` toast has no countdown. |
 | `show_running` | `false` | When `false`, pop-up appears only on `done`, `needs_input`, or `error` (WhatsApp-style single alert). |
 | `position` | `top_center` | Screen placement: `top_center`, `top_right`, or `bottom_right`. |
 | `muted` | `false` | Silence synthesized Web Audio chimes. |

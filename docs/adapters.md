@@ -29,6 +29,10 @@ Use `agentbell hook-snippet <target>` to print ready-to-paste configuration with
 | `gemini` | `agentbell hook-snippet gemini` | Prints hook snippet for Gemini CLI |
 | `generic` | `agentbell hook-snippet generic` | Prints shell function / `wrap` usage for any CLI (Codex, OpenCode, Aider, etc.) |
 
+## Diagnosing Missing Notifications
+
+Run `agentbell doctor` to check the daemon, the autostart file, and recognized hooks on disk. Use `agentbell doctor --target codex` or another supported CLI name to inspect a specific integration. The command changes no files and prints no config contents. It exits with a failure status if the daemon is unavailable or a checked hook is missing or unreadable. An autostart file is optional, and a configured hook may still require reopening the AI CLI session.
+
 ## Adding a New CLI Adapter
 
 1. Keep the overlay untouched—every adapter emits standard `AgentEvent` payloads via `agentbell emit`.

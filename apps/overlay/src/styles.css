@@ -148,13 +148,6 @@ body,
   height: 100%;
   width: 100%;
   transform-origin: left center;
-  animation-name: shrink-bar;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
-}
-
-.toast-progress-bar--paused {
-  animation-play-state: paused;
 }
 
 .toast-progress-bar--done {
@@ -169,14 +162,6 @@ body,
   background: #fb7185;
 }
 
-@keyframes shrink-bar {
-  from {
-    transform: scaleX(1);
-  }
-  to {
-    transform: scaleX(0);
-  }
-}
 
 .toast--minimal {
   background: #191a20;

@@ -4,6 +4,7 @@ mod media;
 mod server;
 mod settings;
 mod store;
+mod toast;
 
 use agentbell_protocol::{
     resolve_port, AgentEvent, AgentState, AppSettings, OverlayPosition, SessionSnapshot,
@@ -12,9 +13,9 @@ use media::CustomMediaMap;
 use settings::SettingsStore;
 use std::io::Write;
 use std::net::{SocketAddr, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 use store::SessionStore;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -66,67 +67,137 @@ fn apply_rounded_shape(window: &tauri::WebviewWindow) {
 #[cfg(not(target_os = "linux"))]
 fn apply_rounded_shape(_window: &tauri::WebviewWindow) {}
 
-#[derive(Clone, Default)]
-struct ToastTimer {
-    generation: Arc<AtomicU64>,
-    hovered: Arc<AtomicBool>,
-    can_auto_hide: Arc<AtomicBool>,
+#[derive(Default)]
+struct Toasts {
+    queue: Mutex<toast::Queue>,
+    tick_pending: AtomicBool,
+    clock_ready: Condvar,
 }
 
-impl ToastTimer {
-    fn set_toast_state(&self, state: AgentState) {
-        self.can_auto_hide
-            .store(state != AgentState::Running, Ordering::SeqCst);
-    }
+#[derive(serde::Serialize, Clone)]
+struct PresentedToast {
+    snapshot: SessionSnapshot,
+    progress: Option<f64>,
+    chime: bool,
+}
 
-    fn should_auto_hide(&self, secs: u64) -> bool {
-        secs > 0 && self.can_auto_hide.load(Ordering::SeqCst)
-    }
-
-    fn schedule_hide(&self, app: tauri::AppHandle, secs: u64) {
-        let gen = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
-        // Reset hover state whenever a fresh timer starts so a previously hidden
-        // window (which never received mouseleave) cannot freeze auto-hide.
-        self.hovered.store(false, Ordering::SeqCst);
-        if !self.should_auto_hide(secs) {
+impl Toasts {
+    fn present(&self, app: &tauri::AppHandle, snapshot: SessionSnapshot, respect_settings: bool) {
+        let settings = app.state::<SettingsStore>().get();
+        let mut queue = self.queue.lock().unwrap_or_else(|err| err.into_inner());
+        if respect_settings && !settings.should_pop_for(snapshot.state) {
+            if snapshot.state == AgentState::Running {
+                queue.clear_queued_input(&snapshot.session_id);
+            }
             return;
         }
-        let gen_ref = self.generation.clone();
-        let hovered_ref = self.hovered.clone();
-
-        std::thread::spawn(move || {
-            let mut remaining_ms = secs * 1000;
-            let mut hovered_ms: u64 = 0;
-            const MAX_HOVER_PAUSE_MS: u64 = 8000;
-
-            while remaining_ms > 0 {
-                std::thread::sleep(Duration::from_millis(100));
-                if gen_ref.load(Ordering::SeqCst) != gen {
-                    return;
-                }
-                if hovered_ref.load(Ordering::SeqCst) && hovered_ms < MAX_HOVER_PAUSE_MS {
-                    hovered_ms += 100;
-                } else {
-                    remaining_ms = remaining_ms.saturating_sub(100);
-                }
+        match queue.offer(snapshot) {
+            toast::Offer::Show(snapshot) => self.show(app, &mut queue, snapshot, &settings),
+            toast::Offer::Refresh(snapshot) => {
+                let _ = app.emit_to(
+                    "overlay",
+                    TOAST_EVENT,
+                    PresentedToast {
+                        snapshot,
+                        progress: queue.progress(Instant::now()),
+                        chime: false,
+                    },
+                );
             }
-            if gen_ref.load(Ordering::SeqCst) == gen {
-                hovered_ref.store(false, Ordering::SeqCst);
-                if let Some(win) = app.get_webview_window("overlay") {
-                    let _ = win.hide();
-                }
+            toast::Offer::Wait => {}
+        }
+    }
+
+    fn show(
+        &self,
+        app: &tauri::AppHandle,
+        queue: &mut toast::Queue,
+        snapshot: SessionSnapshot,
+        settings: &AppSettings,
+    ) {
+        let now = Instant::now();
+        queue.begin(
+            snapshot.clone(),
+            Duration::from_secs(settings.auto_hide_secs),
+            now,
+        );
+        if queue.has_clock() {
+            self.clock_ready.notify_one();
+        }
+        let _ = app.emit_to(
+            "overlay",
+            TOAST_EVENT,
+            PresentedToast {
+                snapshot,
+                progress: queue.progress(now),
+                chime: true,
+            },
+        );
+        show_toast_window(app, settings.position);
+    }
+
+    fn dismiss(&self, app: &tauri::AppHandle, session: Option<&str>) {
+        let mut queue = self.queue.lock().unwrap_or_else(|err| err.into_inner());
+        if let Some(session) = session {
+            queue.remove_pending(session);
+            if queue
+                .active
+                .as_ref()
+                .is_none_or(|active| active.session_id != session)
+            {
+                return;
             }
-        });
+        }
+        self.advance(app, &mut queue);
     }
 
-    fn cancel(&self) {
-        self.generation.fetch_add(1, Ordering::SeqCst);
-        self.hovered.store(false, Ordering::SeqCst);
+    fn advance(&self, app: &tauri::AppHandle, queue: &mut toast::Queue) {
+        if let Some(next) = queue.advance() {
+            self.show(app, queue, next, &app.state::<SettingsStore>().get());
+        } else if let Some(window) = app.get_webview_window("overlay") {
+            let _ = window.hide();
+        }
     }
 
-    fn set_hovered(&self, hovered: bool) {
-        self.hovered.store(hovered, Ordering::SeqCst);
+    fn tick(&self, app: &tauri::AppHandle) {
+        let mut queue = self.queue.lock().unwrap_or_else(|err| err.into_inner());
+        match queue.progress(Instant::now()) {
+            Some(0.0) => self.advance(app, &mut queue),
+            Some(progress) => {
+                let _ = app.emit_to("overlay", "agentbell://toast-progress", progress);
+            }
+            None => {}
+        }
     }
+}
+
+fn start_toast_clock(app: &tauri::AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || loop {
+        let toasts = app.state::<Toasts>();
+        let queue = toasts.queue.lock().unwrap_or_else(|err| err.into_inner());
+        drop(
+            toasts
+                .clock_ready
+                .wait_while(queue, |queue| !queue.has_clock())
+                .unwrap_or_else(|err| err.into_inner()),
+        );
+        std::thread::sleep(Duration::from_millis(100));
+        if toasts.tick_pending.swap(true, Ordering::AcqRel) {
+            continue;
+        }
+        let handle = app.clone();
+        if app
+            .run_on_main_thread(move || {
+                let toasts = handle.state::<Toasts>();
+                toasts.tick(&handle);
+                toasts.tick_pending.store(false, Ordering::Release);
+            })
+            .is_err()
+        {
+            break;
+        }
+    });
 }
 
 fn position_overlay(window: &tauri::WebviewWindow, pos: OverlayPosition) {
@@ -167,26 +238,16 @@ fn overlay_position(
     }
 }
 
-fn show_toast(
-    app: &tauri::AppHandle,
-    snapshot: SessionSnapshot,
-    settings: &AppSettings,
-    timer: &ToastTimer,
-) {
-    timer.set_toast_state(snapshot.state);
-    let _ = app.emit(TOAST_EVENT, &snapshot);
-
+fn show_toast_window(app: &tauri::AppHandle, position: OverlayPosition) {
     if let Some(window) = app.get_webview_window("overlay") {
         let _ = window.set_size(Size::Logical(LogicalSize::new(TOAST_WIDTH, TOAST_HEIGHT)));
-        position_overlay(&window, settings.position);
+        position_overlay(&window, position);
         apply_rounded_shape(&window);
         let _ = window.show();
         let _ = window.set_always_on_top(true);
-        position_overlay(&window, settings.position);
+        position_overlay(&window, position);
         apply_rounded_shape(&window);
     }
-
-    timer.schedule_hide(app.clone(), settings.auto_hide_secs);
 }
 
 const SETTINGS_WIDTH: f64 = 460.0;
@@ -308,7 +369,6 @@ fn get_settings(settings_store: State<'_, SettingsStore>) -> AppSettings {
 fn update_settings(
     next: AppSettings,
     settings_store: State<'_, SettingsStore>,
-    timer: State<'_, ToastTimer>,
     app: tauri::AppHandle,
 ) -> Result<AppSettings, String> {
     let saved = settings_store.update(next)?;
@@ -317,7 +377,6 @@ fn update_settings(
     if let Some(window) = app.get_webview_window("overlay") {
         if window.is_visible().unwrap_or(false) {
             position_overlay(&window, saved.position);
-            timer.schedule_hide(app.clone(), saved.auto_hide_secs);
         }
     }
 
@@ -325,16 +384,28 @@ fn update_settings(
 }
 
 #[tauri::command]
-fn set_hover(hovered: bool, timer: State<'_, ToastTimer>) {
-    timer.set_hovered(hovered);
+fn get_current_toast(toasts: State<'_, Toasts>) -> Option<PresentedToast> {
+    let mut queue = toasts.queue.lock().unwrap_or_else(|err| err.into_inner());
+    let snapshot = queue.active.clone()?;
+    Some(PresentedToast {
+        snapshot,
+        progress: queue.progress(Instant::now()),
+        chime: true,
+    })
 }
 
 #[tauri::command]
-fn hide_overlay(app: tauri::AppHandle, timer: State<'_, ToastTimer>) {
-    timer.cancel();
-    if let Some(window) = app.get_webview_window("overlay") {
-        let _ = window.hide();
-    }
+fn set_hover(hovered: bool, toasts: State<'_, Toasts>) {
+    toasts
+        .queue
+        .lock()
+        .unwrap_or_else(|err| err.into_inner())
+        .hover(hovered, Instant::now());
+}
+
+#[tauri::command]
+fn hide_overlay(app: tauri::AppHandle, toasts: State<'_, Toasts>) {
+    toasts.dismiss(&app, None);
 }
 
 #[tauri::command]
@@ -343,13 +414,7 @@ fn open_settings(app: tauri::AppHandle) {
 }
 
 #[tauri::command]
-fn test_notification(
-    state: AgentState,
-    store: State<'_, SessionStore>,
-    settings_store: State<'_, SettingsStore>,
-    timer: State<'_, ToastTimer>,
-    app: tauri::AppHandle,
-) {
+fn test_notification(state: AgentState, store: State<'_, SessionStore>, app: tauri::AppHandle) {
     let msg = match state {
         AgentState::Done => "Prompt finished! Ready for you.",
         AgentState::NeedsInput => "Waiting for your approval.",
@@ -363,8 +428,7 @@ fn test_notification(
         label: Some("preview".into()),
         message: Some(msg.into()),
     });
-    let settings = settings_store.get();
-    show_toast(&app, snapshot, &settings, &timer);
+    app.state::<Toasts>().present(&app, snapshot, false);
 }
 
 #[tauri::command]
@@ -401,12 +465,7 @@ fn clear_custom_media(state: String, app: tauri::AppHandle) -> Result<CustomMedi
     Ok(updated)
 }
 
-fn setup_tray(
-    app: &tauri::App,
-    store: SessionStore,
-    settings_store: SettingsStore,
-    timer: ToastTimer,
-) -> tauri::Result<()> {
+fn setup_tray(app: &tauri::App, store: SessionStore) -> tauri::Result<()> {
     let open_settings_item =
         MenuItem::with_id(app, "open_settings", "Open Settings", true, None::<&str>)?;
     let test_toast_item =
@@ -433,8 +492,9 @@ fn setup_tray(
                     label: Some("preview".into()),
                     message: Some("Prompt finished! Ready for you.".into()),
                 });
-                let current = settings_store.get();
-                show_toast(app_handle, snapshot, &current, &timer);
+                app_handle
+                    .state::<Toasts>()
+                    .present(app_handle, snapshot, false);
             }
             "quit" => {
                 app_handle.exit(0);
@@ -463,13 +523,12 @@ fn notify_existing_instance(port: u16) -> bool {
 pub fn run() {
     let store = SessionStore::new();
     let settings_store = SettingsStore::load_or_default();
-    let timer = ToastTimer::default();
     let port = resolve_port();
 
     let app = tauri::Builder::default()
         .manage(store.clone())
         .manage(settings_store.clone())
-        .manage(timer.clone())
+        .manage(Toasts::default())
         .on_window_event(|window, event| {
             if let ("settings", WindowEvent::CloseRequested { api, .. }) = (window.label(), event) {
                 api.prevent_close();
@@ -479,34 +538,33 @@ pub fn run() {
             }
         })
         .setup(move |app| {
+            start_toast_clock(app.handle());
             let app_handle = app.handle().clone();
-            let settings_for_change = settings_store.clone();
-            let timer_for_change = timer.clone();
-            let on_change = Arc::new(
-                move |_sessions: Vec<SessionSnapshot>, latest: Option<SessionSnapshot>| {
-                    if let Some(snapshot) = latest {
-                        let current = settings_for_change.get();
-                        if current.should_pop_for(snapshot.state) {
-                            show_toast(&app_handle, snapshot, &current, &timer_for_change);
-                        }
+            let on_change = Arc::new(move |change| {
+                let handle = app_handle.clone();
+                let _ = app_handle.run_on_main_thread(move || {
+                    let toasts = handle.state::<Toasts>();
+                    match change {
+                        server::SessionChange::Upsert(snapshot) => toasts.present(&handle, snapshot, true),
+                        server::SessionChange::Dismiss(session) => toasts.dismiss(&handle, Some(&session)),
                     }
-                },
-            );
+                });
+            });
 
             let app_for_show = app.handle().clone();
-            let settings_for_show = settings_store.clone();
-            let timer_for_show = timer.clone();
             let on_show = Arc::new(move || {
-                let current = settings_for_show.get();
-                let preview = SessionSnapshot {
-                    session_id: "manual-show".into(),
-                    agent: "agentbell".into(),
-                    state: AgentState::Done,
-                    label: Some("ready".into()),
-                    message: Some("Run `agentbell settings` to customize".into()),
-                    updated_at_ms: 0,
-                };
-                show_toast(&app_for_show, preview, &current, &timer_for_show);
+                let handle = app_for_show.clone();
+                let _ = app_for_show.run_on_main_thread(move || {
+                    let preview = SessionSnapshot {
+                        session_id: "manual-show".into(),
+                        agent: "agentbell".into(),
+                        state: AgentState::Done,
+                        label: Some("ready".into()),
+                        message: Some("Run `agentbell settings` to customize".into()),
+                        updated_at_ms: 0,
+                    };
+                    handle.state::<Toasts>().present(&handle, preview, false);
+                });
             });
 
             let app_for_settings = app.handle().clone();
@@ -538,12 +596,7 @@ pub fn run() {
                 }
             }
 
-            if let Err(err) = setup_tray(
-                app,
-                store.clone(),
-                settings_store.clone(),
-                timer.clone(),
-            ) {
+            if let Err(err) = setup_tray(app, store.clone()) {
                 eprintln!("[agentbell] tray setup failed: {err}");
             }
 
@@ -554,6 +607,7 @@ pub fn run() {
             update_settings,
             get_autostart,
             set_autostart,
+            get_current_toast,
             set_hover,
             hide_overlay,
             open_settings,
@@ -583,21 +637,6 @@ mod tests {
     fn embedded_tray_icon_decodes() {
         let icon = tauri::image::Image::from_bytes(TRAY_ICON_PNG).unwrap();
         assert_eq!((icon.width(), icon.height()), (64, 64));
-    }
-
-    #[test]
-    fn running_and_pinned_toasts_do_not_auto_hide() {
-        let timer = ToastTimer::default();
-        timer.set_toast_state(AgentState::Done);
-        assert!(timer.should_auto_hide(4));
-        assert!(!timer.should_auto_hide(0));
-
-        timer.set_toast_state(AgentState::Running);
-        assert!(!timer.should_auto_hide(4));
-        assert!(!timer.should_auto_hide(7));
-
-        timer.set_toast_state(AgentState::Error);
-        assert!(timer.should_auto_hide(7));
     }
 
     #[test]

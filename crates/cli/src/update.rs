@@ -394,21 +394,15 @@ fn restart_overlay(overlay_dst: &Path, release_tag: &str) -> Result<bool, String
     let port = agentbell_protocol::resolve_port();
     let expected = parse_semver(release_tag);
     loop {
-        let health = crate::client::send_request(port, "GET", "/v1/health", None)
-            .ok()
-            .filter(|response| response.status == 200)
-            .and_then(|response| {
-                serde_json::from_str::<agentbell_protocol::HealthResponse>(&response.body).ok()
-            });
+        let health = crate::client::health(port).ok();
         if let Some(status) = child
             .try_wait()
             .map_err(|e| format!("check the new overlay: {e}"))?
         {
             return Err(format!("the new overlay exited with {status}"));
         }
-        if health.is_some_and(|info| {
-            info.status == "ok" && expected.is_some() && parse_semver(&info.version) == expected
-        }) {
+        if health.is_some_and(|info| expected.is_some() && parse_semver(&info.version) == expected)
+        {
             return Ok(true);
         }
         if Instant::now() >= deadline {

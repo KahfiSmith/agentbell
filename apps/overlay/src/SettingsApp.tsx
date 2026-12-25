@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { CartoonStage } from "./CartoonStage";
@@ -71,6 +71,8 @@ export function SettingsApp() {
   });
   const [autostart, setAutostart] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [volumeDraft, setVolumeDraft] = useState<number | null>(null);
+  const pendingVolume = useRef<number | null>(null);
 
   useEffect(() => {
     if (!isTauriRuntime()) return;
@@ -114,6 +116,15 @@ export function SettingsApp() {
         void invoke<AppSettings>("get_settings").then(setSettings);
       }
     }
+  };
+
+  const commitVolume = () => {
+    const volume = pendingVolume.current;
+    if (volume === null) return;
+    pendingVolume.current = null;
+    setVolumeDraft(null);
+    if (volume !== settings.volume) void save({ volume });
+    playStateChime("done", settings.sound_preset, volume);
   };
 
   const handleToggleAutostart = async () => {
@@ -306,7 +317,7 @@ export function SettingsApp() {
             <div className="field">
               <div className="slider-head">
                 <span className="field-label">Volume</span>
-                <span className="slider-val">{settings.volume}%</span>
+                <span className="slider-val">{volumeDraft ?? settings.volume}%</span>
               </div>
               <input
                 type="range"
@@ -314,11 +325,18 @@ export function SettingsApp() {
                 min={10}
                 max={100}
                 step={5}
-                value={settings.volume}
-                onChange={(e) => void save({ volume: Number(e.target.value) })}
-                onMouseUp={() =>
-                  playStateChime("done", settings.sound_preset, settings.volume)
-                }
+                value={volumeDraft ?? settings.volume}
+                onChange={(e) => {
+                  const volume = e.currentTarget.valueAsNumber;
+                  pendingVolume.current = volume;
+                  setVolumeDraft(volume);
+                }}
+                onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+                onPointerUp={commitVolume}
+                onLostPointerCapture={commitVolume}
+                onPointerCancel={commitVolume}
+                onKeyUp={commitVolume}
+                onBlur={commitVolume}
               />
             </div>
           </>

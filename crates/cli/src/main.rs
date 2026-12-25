@@ -83,6 +83,13 @@ enum Commands {
     /// List active sessions currently displayed on the overlay
     Status,
 
+    /// Check the local daemon, autostart, and AI CLI hook configuration
+    Doctor {
+        /// Which AI CLI to check (defaults to detecting configured CLIs)
+        #[arg(long, value_enum, default_value_t = SetupTarget::Auto)]
+        target: SetupTarget,
+    },
+
     /// Dismiss a session from the overlay
     Dismiss {
         /// Session ID to dismiss
@@ -326,6 +333,36 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Commands::Doctor { target } => {
+            let healthy = match client::health(port) {
+                Ok(health) => {
+                    // The response is local but still untrusted. Keep terminal output single-line.
+                    let version: String = health
+                        .version
+                        .chars()
+                        .filter(|c| c.is_ascii_alphanumeric() || ".+-".contains(*c))
+                        .take(48)
+                        .collect();
+                    println!("Daemon (127.0.0.1:{port}): responding ({version})");
+                    true
+                }
+                Err(_) => {
+                    println!("Daemon (127.0.0.1:{port}): not responding; open AgentBell and check the configured port.");
+                    false
+                }
+            };
+            let autostart = match agentbell_protocol::autostart_file_path() {
+                Ok(path) if path.is_file() => "configured on disk",
+                Ok(_) => "not configured (optional)",
+                Err(_) => "configuration unavailable",
+            };
+            println!("Autostart: {autostart}");
+            let hooks = setup::report_hooks(target).unwrap_or_else(|_| {
+                println!("Hooks: could not locate the config directory.");
+                false
+            });
+            ExitCode::from(u8::from(!healthy || !hooks))
+        }
         Commands::Dismiss { session_id } => match client::dismiss_session(port, &session_id) {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {

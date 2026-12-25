@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.7] — 2026-12-25
+
+### Added
+
+- Desktop Settings can check for updates, install a verified release, and restart AgentBell.
+
+### Changed
+
+- Settings and notification accents use the AgentBell logo's green.
+- Settings dropdowns use smaller chevrons with consistent spacing.
+
+### Fixed
+
+- The notification countdown animates smoothly between progress updates.
+
 ## [0.1.6] — 2026-12-25
 
 ### Added

@@ -10,14 +10,14 @@ Works **100% locally** on Linux, macOS, and Windows (no account, no cloud, no ho
 
 | OS | One-Line Install Command |
 | :--- | :--- |
-| **Linux** | `curl -fsSL https://raw.githubusercontent.com/KahfiSmith/agentbell/master/scripts/install.sh \| sh` |
+| **Linux / macOS (Apple Silicon and Intel)** | `curl -fsSL https://raw.githubusercontent.com/KahfiSmith/agentbell/master/scripts/install.sh \| sh` |
 | **Windows (PowerShell)** | `irm https://raw.githubusercontent.com/KahfiSmith/agentbell/master/scripts/install.ps1 \| iex` |
 
 > Automatically downloads the latest GitHub Release, verifies SHA-256, enables login autostart, and starts **AgentBell** in the background (closing your terminal will **not** close AgentBell).
 
 ### Build from Source
 
-Use this path on macOS while the release workflow does not publish macOS binaries.
+Use this path if the latest release does not yet include a binary for your platform.
 
 | OS | Requirements | Install Commands |
 | :--- | :--- | :--- |

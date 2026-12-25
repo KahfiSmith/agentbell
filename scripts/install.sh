@@ -17,7 +17,8 @@ case "$OS" in
   Darwin)
     case "$ARCH" in
       arm64|aarch64) TARGET="macos-arm64" ;;
-      *) echo "[agentbell] Unsupported macOS architecture: $ARCH (currently macos-arm64 only)" >&2; exit 1 ;;
+      x86_64) TARGET="macos-x86_64" ;;
+      *) echo "[agentbell] Unsupported macOS architecture: $ARCH" >&2; exit 1 ;;
     esac
     ;;
   *)
@@ -51,7 +52,10 @@ TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 echo "[agentbell] Downloading $ARCHIVE..."
-curl -fSL -o "$TMP_DIR/$ARCHIVE" "$BASE_URL/$ARCHIVE"
+if ! curl -fSL -o "$TMP_DIR/$ARCHIVE" "$BASE_URL/$ARCHIVE"; then
+  echo "[agentbell] Could not download $ARCHIVE. If the release has no build for $TARGET, use the source installer." >&2
+  exit 1
+fi
 curl -fsSL -o "$TMP_DIR/SHA256SUMS.txt" "$BASE_URL/SHA256SUMS.txt"
 
 echo "[agentbell] Verifying SHA-256 checksum..."

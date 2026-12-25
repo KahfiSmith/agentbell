@@ -45,7 +45,7 @@ apps/overlay/src       -> Tauri IPC (`invoke` / `listen`) matching `crates/proto
 | Platform | Overlay & Autostart Strategy | Notes |
 |---|---|---|
 | Linux (GNOME Wayland / X11) | Tauri v2 via XWayland (`GDK_BACKEND=x11`) + GTK/Cairo rounded mask + `~/.config/autostart/agentbell.desktop` | Verified live on Fedora GNOME; `scripts/run-linux.sh` and `scripts/install-linux.sh` handle Wayland/XWayland flags automatically. |
-| macOS | Tauri v2 native overlay + Menu Bar tray + `~/Library/LaunchAgents/dev.agentbell.overlay.plist` | Source installation is available. CI defines a macOS job, and release packaging for macOS is disabled. Live desktop testing is pending. |
+| macOS | Tauri v2 native overlay + Menu Bar tray + `~/Library/LaunchAgents/dev.agentbell.overlay.plist` | The release workflow builds separate archives for Apple Silicon and Intel. The shell installer and CLI updater select the archive for their architecture. Live desktop testing is pending. |
 | Windows | Tauri v2 native overlay + System Tray + `%APPDATA%\...\Startup\AgentBell.vbs` | Built & verified in `windows-latest` CI matrix & Release workflow; live desktop testing pending. |
 
 ## Architecture Decision Records (ADRs)

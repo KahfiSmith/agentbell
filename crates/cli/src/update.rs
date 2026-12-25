@@ -58,6 +58,8 @@ fn platform_asset_target() -> Result<(&'static str, &'static str), String> {
         Ok(("linux-x86_64", "tar.gz"))
     } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
         Ok(("macos-arm64", "tar.gz"))
+    } else if cfg!(all(target_os = "macos", target_arch = "x86_64")) {
+        Ok(("macos-x86_64", "tar.gz"))
     } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
         Ok(("windows-x86_64", "zip"))
     } else {

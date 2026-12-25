@@ -271,13 +271,13 @@ export function SettingsApp() {
 
       <section className="settings-section" aria-labelledby="notifications-heading">
         <h2 id="notifications-heading">Notifications</h2>
-        <label className="setting-row">
+        <label className="setting-row select-row">
           <span>Dismiss after</span>
           <select value={settings.auto_hide_secs} onChange={(event) => void save({ auto_hide_secs: Number(event.target.value) })}>
             {DURATION_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
-        <label className="setting-row">
+        <label className="setting-row select-row">
           <span>Screen position</span>
           <select value={settings.position} onChange={(event) => void save({ position: event.target.value as OverlayPosition })}>
             {POSITION_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
@@ -308,7 +308,7 @@ export function SettingsApp() {
             <span className="switch-thumb" />
           </button>
         </div>
-        <label className="setting-row">
+        <label className="setting-row select-row">
           <span>Chime</span>
           <select value={settings.sound_preset} disabled={settings.muted} onChange={(event) => {
             const sound_preset = event.target.value as SoundPreset;
@@ -350,7 +350,7 @@ export function SettingsApp() {
 
       <section className="settings-section" aria-labelledby="appearance-heading">
         <h2 id="appearance-heading">Appearance</h2>
-        <label className="setting-row">
+        <label className="setting-row select-row">
           <span>Theme</span>
           <select value={theme} onChange={(event) => void save({ theme: event.target.value as BuiltinTheme })}>
             {THEME_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}

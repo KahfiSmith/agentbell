@@ -211,11 +211,35 @@ button.mascot-stage { cursor: pointer; }
   gap: 12px;
 }
 
-.setting-row select {
+.select-row { position: relative; }
+
+.select-row select {
+  appearance: none;
   width: 140px;
   max-width: 55%;
-  padding: 4px 7px;
+  padding: 4px 32px 4px 9px;
   font-size: 12px;
+}
+
+.select-row::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  inset-inline-end: 13px;
+  width: 6px;
+  height: 6px;
+  border-inline-end: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  color: var(--muted);
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+
+.select-row:has(select:disabled)::after { opacity: .5; }
+
+@media (forced-colors: active) {
+  .select-row select { appearance: auto; padding-inline: 9px; }
+  .select-row::after { display: none; }
 }
 
 .setting-row :disabled { opacity: .5; cursor: default; }

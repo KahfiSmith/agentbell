@@ -217,7 +217,7 @@ button.mascot-stage { cursor: pointer; }
   appearance: none;
   width: 140px;
   max-width: 55%;
-  padding: 4px 32px 4px 9px;
+  padding: 4px 26px 4px 9px;
   font-size: 12px;
 }
 
@@ -225,7 +225,7 @@ button.mascot-stage { cursor: pointer; }
   content: "";
   position: absolute;
   top: 50%;
-  inset-inline-end: 13px;
+  inset-inline-end: 9px;
   width: 4px;
   height: 4px;
   border-inline-end: 1px solid currentColor;

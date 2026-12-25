@@ -43,7 +43,7 @@ pub fn spawn_http_server(
             let session_order = Arc::new(Mutex::new(()));
             for request in server.incoming_requests() {
                 if active
-                    .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+                    .try_update(Ordering::AcqRel, Ordering::Acquire, |count| {
                         (count < MAX_ACTIVE_REQUESTS).then_some(count + 1)
                     })
                     .is_err()

@@ -176,7 +176,7 @@ fn compute_sha256(path: &Path) -> Result<String, String> {
         if hash.len() != 64 {
             return Err(format!("unexpected SHA-256 output: {hash}"));
         }
-        return Ok(hash);
+        Ok(hash)
     }
 
     #[cfg(not(target_os = "windows"))]
@@ -263,7 +263,7 @@ fn install_dir_for_self() -> Result<PathBuf, String> {
     {
         let local_app_data = std::env::var_os("LOCALAPPDATA")
             .ok_or_else(|| "could not determine LOCALAPPDATA directory".to_string())?;
-        return Ok(PathBuf::from(local_app_data).join("agentbell").join("bin"));
+        Ok(PathBuf::from(local_app_data).join("agentbell").join("bin"))
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -291,7 +291,7 @@ fn replace_binary(src: &Path, dst: &Path) -> Result<(), String> {
             let _ = fs::rename(&backup, dst);
             return Err(format!("copy new binary to {}: {err}", dst.display()));
         }
-        return Ok(());
+        Ok(())
     }
 
     #[cfg(not(target_os = "windows"))]

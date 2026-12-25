@@ -20,7 +20,7 @@ Terminal AI CLI (Antigravity / Claude Code / Gemini / Codex / wrap)
 |---|---|---|
 | Shared Protocol | `crates/protocol` | `AgentState`, `AgentEvent`, `SessionSnapshot`, `AppSettings`, `OverlayPosition`, `HealthResponse`, validation, default port (`47821`) |
 | CLI Client | `crates/cli` | Fast binary (`agentbell`) for `emit` (`--cli-only`), `status`, `dismiss`, `wrap`, `show`, `settings`, `setup`, and `hook-snippet` |
-| Overlay Daemon | `apps/overlay/src-tauri` | Tauri v2 System Tray + dual windows (`overlay` toast & `settings`), `127.0.0.1` HTTP server (`tiny_http`), `SessionStore`, persistent `SettingsStore`, bounded toast queue and countdown with hover pause, custom media (`media.rs`), cross-platform login autostart (`autostart.rs`) |
+| Overlay Daemon | `apps/overlay/src-tauri` | Tauri v2 System Tray + dual windows (`overlay` toast & `settings`), `127.0.0.1` HTTP server (`tiny_http`), `SessionStore`, persistent `SettingsStore`, bounded toast queue and elapsed-time countdown, custom media (`media.rs`), cross-platform login autostart (`autostart.rs`) |
 | Overlay UI | `apps/overlay/src` | Rounded toast (`ToastApp.tsx`), standalone Settings window (`SettingsApp.tsx`), cartoon themes with custom media (`CartoonStage.tsx`), Minimal theme with status icons (`StatusIcon.tsx`), and synthesized Web Audio chime (`sound.ts`) |
 | Scripts | `scripts/` | One-line release installers (`install.sh`, `install.ps1`), per-OS source installers (`install-linux.sh`, `install-macos.sh`, `install-windows.ps1`), Linux dev launcher (`run-linux.sh`), and doc checker (`check-docs.mjs`) |
 

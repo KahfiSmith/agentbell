@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { CartoonStage } from "./CartoonStage";
+import { SettingsDropdown } from "./SettingsDropdown";
 import { StatusIcon } from "./StatusIcon";
 import { playStateChime } from "./sound";
 import type {
@@ -271,18 +272,10 @@ export function SettingsApp() {
 
       <section className="settings-section" aria-labelledby="notifications-heading">
         <h2 id="notifications-heading">Notifications</h2>
-        <label className="setting-row select-row">
-          <span>Dismiss after</span>
-          <select value={settings.auto_hide_secs} onChange={(event) => void save({ auto_hide_secs: Number(event.target.value) })}>
-            {DURATION_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
-        <label className="setting-row select-row">
-          <span>Screen position</span>
-          <select value={settings.position} onChange={(event) => void save({ position: event.target.value as OverlayPosition })}>
-            {POSITION_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
+        <SettingsDropdown label="Dismiss after" options={DURATION_OPTIONS} value={settings.auto_hide_secs}
+          onChange={(auto_hide_secs) => void save({ auto_hide_secs })} />
+        <SettingsDropdown label="Screen position" options={POSITION_OPTIONS} value={settings.position}
+          onChange={(position) => void save({ position })} />
         <div className="setting-row">
           <span id="running-label">Show while working</span>
           <button type="button" role="switch" aria-labelledby="running-label" aria-checked={settings.show_running}
@@ -308,16 +301,11 @@ export function SettingsApp() {
             <span className="switch-thumb" />
           </button>
         </div>
-        <label className="setting-row select-row">
-          <span>Chime</span>
-          <select value={settings.sound_preset} disabled={settings.muted} onChange={(event) => {
-            const sound_preset = event.target.value as SoundPreset;
+        <SettingsDropdown label="Chime" options={SOUND_PRESET_OPTIONS} value={settings.sound_preset}
+          disabled={settings.muted} onChange={(sound_preset) => {
             void save({ sound_preset });
             playStateChime("done", sound_preset, settings.volume);
-          }}>
-            {SOUND_PRESET_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
+          }} />
         <div className="setting-row">
           <label htmlFor="chime-volume">Volume</label>
           <div className="volume-control">
@@ -350,12 +338,8 @@ export function SettingsApp() {
 
       <section className="settings-section" aria-labelledby="appearance-heading">
         <h2 id="appearance-heading">Appearance</h2>
-        <label className="setting-row select-row">
-          <span>Theme</span>
-          <select value={theme} onChange={(event) => void save({ theme: event.target.value as BuiltinTheme })}>
-            {THEME_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </label>
+        <SettingsDropdown label="Theme" options={THEME_OPTIONS} value={theme}
+          onChange={(theme) => void save({ theme })} />
         <div className="appearance-preview" aria-label="Notification previews">
           {NOTIFICATION_STATES.map(({ key, label }) => (
             <button key={key} type="button" className="preview-state" aria-label={`Test ${label.toLowerCase()} notification`}

@@ -386,22 +386,13 @@ fn update_settings(
 
 #[tauri::command]
 fn get_current_toast(toasts: State<'_, Toasts>) -> Option<PresentedToast> {
-    let mut queue = toasts.queue.lock().unwrap_or_else(|err| err.into_inner());
+    let queue = toasts.queue.lock().unwrap_or_else(|err| err.into_inner());
     let snapshot = queue.active.clone()?;
     Some(PresentedToast {
         snapshot,
         progress: queue.progress(Instant::now()),
         chime: true,
     })
-}
-
-#[tauri::command]
-fn set_hover(hovered: bool, toasts: State<'_, Toasts>) {
-    toasts
-        .queue
-        .lock()
-        .unwrap_or_else(|err| err.into_inner())
-        .hover(hovered, Instant::now());
 }
 
 #[tauri::command]
@@ -613,7 +604,6 @@ pub fn run() {
             get_autostart,
             set_autostart,
             get_current_toast,
-            set_hover,
             hide_overlay,
             open_settings,
             test_notification,

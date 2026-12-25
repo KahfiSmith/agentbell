@@ -29,7 +29,7 @@ Linux release archives include `agentbell.png`; the installer places it in the u
 
 The daemon serializes session mutations before handing toast changes to the Tauri main thread. Terminal notifications share an eight-entry pending queue. Rust owns the clock and sends progress to the overlay. On macOS the installers register the LaunchAgent in the signed-in desktop session and check for a response before reporting startup.
 
-Settings groups controls under Notifications, Sound, and Appearance. The theme previews can trigger test alerts.
+Settings groups controls under Notifications, Sound, and Appearance. The theme previews can trigger test alerts. Settings can check GitHub and invoke the installed sibling updater on request. After installation it starts a helper that waits until the old overlay releases the loopback port before opening the new overlay.
 
 Closing Settings hides its window while the daemon keeps running. The tray and CLI reuse that window on the UI thread. On Linux with X11 or XWayland, the overlay refreshes the window's X11 user time and requests activation after showing it.
 

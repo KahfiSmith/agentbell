@@ -77,6 +77,8 @@ Use this path if the latest release does not yet include a binary for your platf
 
 ## Updating
 
+Open **Settings → Check for updates**. When a newer release is available, choose **Update and restart**. AgentBell verifies the download before installation and then reopens the overlay.
+
 | Situation | Command |
 | :--- | :--- |
 | **Check for a new version** | `agentbell update --check` |

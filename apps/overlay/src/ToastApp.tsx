@@ -77,6 +77,7 @@ export function ToastApp() {
   });
   const [progress, setProgress] = useState<number | null>(null);
   const [poked, setPoked] = useState(false);
+  const [toastInstance, setToastInstance] = useState(0);
   const settingsRef = useRef(settings);
   const notification = useRef<HTMLElement>(null);
 
@@ -104,6 +105,7 @@ export function ToastApp() {
     const onToast = ({ snapshot, progress, chime }: PresentedToast) => {
       setToast(snapshot);
       setProgress(progress);
+      if (chime) setToastInstance((instance) => instance + 1);
       if (chime && notification.current?.matches(":hover")) {
         void invoke("set_hover", { hovered: true });
       }
@@ -213,6 +215,7 @@ export function ToastApp() {
       {progress !== null && (
         <div className="toast-progress-track">
           <div
+            key={toastInstance}
             className="toast-progress-bar"
             style={{ transform: `scaleX(${progress})` }}
           />

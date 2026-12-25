@@ -26,5 +26,6 @@
    - `agentbell setup` asks for explicit confirmation (unless `--yes` is passed), supports `--dry-run`, installs Antigravity as an isolated plugin, and writes a timestamped `.agentbell.bak` backup before modifying any existing config file.
 
 5. **Offline & Zero Telemetry**
-   - `agentbell` makes zero outbound network requests.
+   - Notifications and hooks use loopback. AgentBell contacts GitHub only when the user requests an update check or installation.
+   - The desktop updater can be invoked only from Settings. It runs the installed sibling CLI with fixed arguments. The CLI validates the selected release archive against the published SHA-256 checksum before replacing binaries.
    - Web Audio chimes are synthesized locally with no remote asset fetches.

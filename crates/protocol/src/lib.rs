@@ -133,6 +133,14 @@ pub struct HealthResponse {
     pub active_sessions: usize,
 }
 
+/// Result of the local CLI-to-Settings release check.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateCheck {
+    pub current: String,
+    pub latest: String,
+    pub available: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ValidationError {
     EmptyField(&'static str),

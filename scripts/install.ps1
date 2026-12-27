@@ -84,6 +84,26 @@ try {
     $VbsContent = "CreateObject(`"WScript.Shell`").Run `"`"`"$EscapedExe`"`"`", 0, False`r`n"
     [System.IO.File]::WriteAllText($VbsPath, $VbsContent, [System.Text.Encoding]::ASCII)
 
+    # Register the GUI app in the current user's Start menu.
+    try {
+        $ProgramsDir = [Environment]::GetFolderPath([Environment+SpecialFolder]::Programs)
+        if (-not $ProgramsDir) {
+            throw "Could not resolve your Start menu Programs folder."
+        }
+        New-Item -ItemType Directory -Force -Path $ProgramsDir | Out-Null
+        $ShortcutPath = Join-Path $ProgramsDir "AgentBell.lnk"
+        $Shell = New-Object -ComObject WScript.Shell
+        $Shortcut = $Shell.CreateShortcut($ShortcutPath)
+        $Shortcut.TargetPath = $OverlayDst
+        $Shortcut.WorkingDirectory = $InstallDir
+        $Shortcut.IconLocation = "${OverlayDst},0"
+        $Shortcut.Description = "AgentBell desktop notifications"
+        $Shortcut.Save()
+        Write-Host "[agentbell] Added AgentBell to the Start menu."
+    } catch {
+        Write-Warning "[agentbell] Could not add the Start menu shortcut: $($_.Exception.Message)"
+    }
+
     if (-not (Get-Process -Name "agentbell-overlay" -ErrorAction SilentlyContinue)) {
         Start-Process -FilePath $OverlayDst -WindowStyle Hidden
         Write-Host "[agentbell] Started AgentBell in the background (check your system tray)."

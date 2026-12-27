@@ -31,7 +31,7 @@ Use this path if the latest release does not yet include a binary for your platf
 | :--- | :--- |
 | **Linux** | Open **AgentBell** from the App Grid, or run `GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 agentbell-overlay` |
 | **macOS** | `launchctl kickstart "gui/$(id -u)/dev.agentbell.overlay"` |
-| **Windows** | Run `%LOCALAPPDATA%\agentbell\bin\agentbell-overlay.exe` |
+| **Windows** | Search for **AgentBell** under **Apps** in Start, or run `%LOCALAPPDATA%\agentbell\bin\agentbell-overlay.exe` |
 
 ## Quick Start
 

@@ -25,6 +25,8 @@ Terminal AI CLI (Antigravity / Claude Code / Gemini / Codex / wrap)
 | Scripts | `scripts/` | One-line release installers (`install.sh`, `install.ps1`), per-OS source installers (`install-linux.sh`, `install-macos.sh`, `install-windows.ps1`), Linux dev launcher (`run-linux.sh`), and doc checker (`check-docs.mjs`) |
 
 The system tray uses a dedicated transparent bell mark in `apps/overlay/src-tauri/icons/tray.png`. The application and desktop launchers use the app icon.
+The Windows installers create an `AgentBell.lnk` in the current user's Start menu Programs folder. This shortcut launches the overlay and uses the bell icon embedded in its executable.
+
 Linux release archives include `agentbell.png`; the installer places it in the user's hicolor icon theme and both desktop entries reference `Icon=agentbell`. Runtime autostart writes the same icon name. Linux installers restart the overlay at the selected install path and check that it responds before reporting startup. The CLI updater restarts that overlay when it was running and checks its reported version.
 
 The daemon serializes session mutations before handing toast changes to the Tauri main thread. Terminal notifications share an eight-entry pending queue. Rust owns the clock and sends progress to the overlay. On macOS the installers register the LaunchAgent in the signed-in desktop session and check for a response before reporting startup.

@@ -30,8 +30,10 @@ Use this path if the latest release does not yet include a binary for your platf
 | OS | How to Open |
 | :--- | :--- |
 | **Linux** | Open **AgentBell** from the App Grid, or run `GDK_BACKEND=x11 WEBKIT_DISABLE_COMPOSITING_MODE=1 agentbell-overlay` |
-| **macOS** | `launchctl kickstart "gui/$(id -u)/dev.agentbell.overlay"` |
+| **macOS** | Open **AgentBell** in Finder under `~/Applications` when the installer includes the launcher, or run `launchctl kickstart "gui/$(id -u)/dev.agentbell.overlay"`. |
 | **Windows** | Search for **AgentBell** under **Apps** in Start, or run `%LOCALAPPDATA%\agentbell\bin\agentbell-overlay.exe` |
+
+For existing installs, rerun the installer to register the launcher. On macOS, Quick Install adds the Finder launcher once the release archive includes it.
 
 ## Quick Start
 

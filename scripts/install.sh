@@ -169,6 +169,14 @@ EOF
     sleep 0.2
   done
 elif [ "$OS" = "Darwin" ]; then
+  if [ -d "$SRC_DIR/AgentBell.app" ]; then
+    APP_BUNDLE="$HOME/Applications/AgentBell.app"
+    mkdir -p "$HOME/Applications"
+    ditto "$SRC_DIR/AgentBell.app" "$APP_BUNDLE"
+    printf '%s' "$INSTALL_DIR" > "$APP_BUNDLE/Contents/Resources/bin-dir"
+    echo "[agentbell] Added AgentBell to $HOME/Applications."
+  fi
+
   EXE_ESCAPED="$(printf '%s' "$INSTALL_DIR/agentbell-overlay" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')"
   LAUNCH_AGENTS_DIR="$HOME/Library/LaunchAgents"
   PLIST_PATH="$LAUNCH_AGENTS_DIR/dev.agentbell.overlay.plist"

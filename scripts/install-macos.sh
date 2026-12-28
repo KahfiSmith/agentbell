@@ -18,9 +18,16 @@ trap 'rm -rf -- "$STAGING_DIR"' EXIT
 for binary in agentbell agentbell-overlay; do
   install -m 755 "target/release/$binary" "$STAGING_DIR/$binary"
 done
+./scripts/package-macos-launcher.sh "$STAGING_DIR"
 for binary in agentbell agentbell-overlay; do
   mv -f -- "$STAGING_DIR/$binary" "$INSTALL_DIR/$binary"
 done
+
+APP_BUNDLE="$HOME/Applications/AgentBell.app"
+mkdir -p "$HOME/Applications"
+ditto "$STAGING_DIR/AgentBell.app" "$APP_BUNDLE"
+printf '%s' "$INSTALL_DIR" > "$APP_BUNDLE/Contents/Resources/bin-dir"
+echo "[agentbell] Added AgentBell to $HOME/Applications."
 
 # Escape XML special characters for the LaunchAgent plist
 EXE_ESCAPED="$(printf '%s' "$INSTALL_DIR/agentbell-overlay" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')"

@@ -27,6 +27,8 @@ Terminal AI CLI (Antigravity / Claude Code / Gemini / Codex / wrap)
 The system tray uses a dedicated transparent bell mark in `apps/overlay/src-tauri/icons/tray.png`. The application and desktop launchers use the app icon.
 The Windows installers create an `AgentBell.lnk` in the current user's Start menu Programs folder. This shortcut launches the overlay and uses the bell icon embedded in its executable.
 
+macOS releases bundle a native `AgentBell.app` launcher with the same bell artwork. Both macOS installers place the bundle in `~/Applications`. The launcher opens Settings through the installed CLI or starts the overlay when the daemon is unavailable.
+
 Linux release archives include `agentbell.png`; the installer places it in the user's hicolor icon theme and both desktop entries reference `Icon=agentbell`. Runtime autostart writes the same icon name. Linux installers restart the overlay at the selected install path and check that it responds before reporting startup. The CLI updater restarts that overlay when it was running and checks its reported version.
 
 The daemon serializes session mutations before handing toast changes to the Tauri main thread. Terminal notifications share an eight-entry pending queue. Rust owns the clock and sends progress to the overlay. On macOS the installers register the LaunchAgent in the signed-in desktop session and check for a response before reporting startup.

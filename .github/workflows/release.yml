@@ -83,6 +83,8 @@ jobs:
         if: runner.os != 'Windows'
         env:
           BINARY_DIR: ${{ steps.build.outputs.binary_dir }}
+          RUST_TARGET: ${{ matrix.rust_target }}
+          ARTIFACT_TARGET: ${{ matrix.artifact_target }}
         run: |
           TAG="preview-${GITHUB_SHA:0:7}"
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
@@ -92,8 +94,11 @@ jobs:
           mkdir -p "$STAGE"
           cp "$BINARY_DIR/agentbell" "$STAGE/"
           cp "$BINARY_DIR/agentbell-overlay" "$STAGE/"
-          if [ "${{ runner.os }}" = "Linux" ]; then
+          if [ "$RUNNER_OS" = "Linux" ]; then
             cp apps/overlay/src-tauri/icons/icon.png "$STAGE/agentbell.png"
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            ./scripts/package-macos-launcher.sh "$STAGE" "$RUST_TARGET"
+            lipo "$STAGE/AgentBell.app/Contents/MacOS/agentbell-launcher" -verify_arch "${ARTIFACT_TARGET#macos-}"
           fi
           cp README.md LICENSE "$STAGE/"
           tar -czf "dist/agentbell-${TAG}-${{ matrix.artifact_target }}.tar.gz" -C dist "agentbell-${TAG}-${{ matrix.artifact_target }}"
